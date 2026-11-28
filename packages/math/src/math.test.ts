@@ -945,10 +945,22 @@ describe("Mat4", () => {
     expect(a.values).toEqual(result1);
     expect(b.values).toEqual(result2);
   });
+  test("OrthoZO", () => {
+    const a = new Mat4();
+    Mat4.OrthoZO(a, -10, 10, -20, 20, 0.1, 100);
+    const result1 = new Float32Array([0.10000000149011612,0,0,0,0,0.05000000074505806,0,0,0,0,-0.01001000963151455,0,-0,-0,-0.0010010009864345193,1]);
+    expect(a.values).toEqual(result1);
+  });
   test("PerspectiveNO", () => {
     const a = new Mat4();
     Mat4.PerspectiveNO(a, 30 * Math.PI / 180, 19/7, 1, 100);
     const result1 = new Float32Array([1.3749661445617676,0,0,0,0,3.732050895690918,0,0,0,0,-1.0202020406723022,-1,0,0,-2.0202019214630127,0]);
+    expect(a.values).toEqual(result1);
+  });
+  test("PerspectiveZO", () => {
+    const a = new Mat4();
+    Mat4.PerspectiveZO(a, 85 * Deg2Rad, 4/3, 0.5, 120);
+    const result1 = new Float32Array([0.8184813857078552,0,0,0,0,1.0913084745407104,0,0,0,0,-1.0041841268539429,-1,0,0,-0.5020920634269714,0]);
     expect(a.values).toEqual(result1);
   });
   test("Rotate", () => {

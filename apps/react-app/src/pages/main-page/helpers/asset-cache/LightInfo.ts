@@ -1,10 +1,9 @@
-import { ComponentHelper, type DirectionalLight, type Light, type PointLight, type SpotLight } from "@shot-engine/types";
+import { type DirectionalLight, type Light, type PointLight, type SpotLight } from "@shot-engine/types";
 import { getSceneWebglContext } from "../resource-manager-helper/CanvasHelper";
-import type { NodeState } from "../../../../global-state/slices/go-tree-slice";
-import { AssetCache } from "./asset-cache";
-import { NodesInfo } from "../../../../global-state/thunks/go-tree-thunks";
 import { GizmoOrbitCameraInfo } from "../../../../global-state/thunks/gizmo-orbit-camera-thunk";
-import { Mat4, Vec3 } from "@shot-engine/math";
+import { Mat4, Vec3, Vec4 } from "@shot-engine/math";
+import type { RenderNodeData } from "../../components/scene-tab/SceneRenderer";
+import { WebglRenderer } from "../resource-manager-helper/WebglRenderer";
 
 export class LightInfo{
     private static _instance: LightInfo;
@@ -12,23 +11,26 @@ export class LightInfo{
         if(!this._instance) this._instance = new LightInfo();
         return this._instance;
     }
-    private _directionalInfos: {
-        light: DirectionalLight, pos: Vec3, forward: Vec3
-        cascadeShadow?: {
-            cascadeFars: number[],
-            cascadeVPs: Mat4[],
-            cascadeShadowMap: WebGLTexture,
-        }
-    }[] = [];
+    private _opaqueNodes: RenderNodeData[];
+    private _directionalCascadeInfo: {
+        nCas: number,
+        lamda: number,
+        cascadeFar: Vec4,
+        cascadeVPs: Mat4[]
+    }
     private _pointLightInfos: { light: PointLight, pos: Vec3, forward: Vec3 }[] = [];
     private _spotLightInfos: { light: SpotLight, pos: Vec3, forward: Vec3 }[] = [];
-    private _directinalShadowWebgl: {
+    private _directinalWebglCache: {
         mapSize?: number,
+        defaultTexture: WebGLTexture,
         texture?: WebGLTexture,
         fbo?: WebGLFramebuffer
     };
-    get directionalInfos(){
-        return this._directionalInfos;
+    set opaqueNodes(value: RenderNodeData[]){
+        this._opaqueNodes = value;
+    }
+    get directinalShadowMapWebglTexture(){
+        return this._directinalWebglCache.texture || this._directinalWebglCache.defaultTexture;
     }
     get pointLightInfos(){
         return this._pointLightInfos;
@@ -37,14 +39,37 @@ export class LightInfo{
         return this._spotLightInfos;
     }
     private constructor(){
-        this._directinalShadowWebgl = {};
+        this._opaqueNodes = [];
+        this._directionalCascadeInfo = {
+            nCas: 4, // fixed
+            lamda: 0.9,
+            cascadeFar: new Vec4(),
+            cascadeVPs: [new Mat4(), new Mat4(), new Mat4(), new Mat4()]
+        };
+        
+        this._directinalWebglCache = {
+            defaultTexture: this.createDefaultTexture()
+        };
     }
-    public addLight(light: Light, pos: Vec3, forward: Vec3, nodes: NodeState[]){
+    public addLight(light: Light, pos: Vec3, forward: Vec3){
         if(light.lightType === "DirectionalLight"){
-            const cascadeShadow = this.buildDirectionalLightShadowMap(light, forward, nodes);
-            this._directionalInfos.push({
-                light, pos, forward,
-                cascadeShadow
+            this.buildDirectionalLightShadowMap(light, forward);
+            const { cascadeFar, cascadeVPs } = this._directionalCascadeInfo;
+            WebglRenderer.getInstance().updateCommonLights({
+                directLight: {
+                    color: light.color,
+                    intensity: light.intensity,
+                    dir: forward,
+                    hasShadow: light.shadow.enable,
+                    bias: light.shadow.bias,
+                    normalBias: light.shadow.normalBias,
+                    softShadow: light.shadow.softShadow == "smooth",
+                    hasLight: true,
+                },
+                directShadow: {
+                    cascadeFar,
+                    cascadeVPs,
+                }
             });
         }
         if(light.lightType === "PointLight"){
@@ -54,7 +79,40 @@ export class LightInfo{
             this._spotLightInfos.push({ light, pos, forward });
         }
     }
-    private cascadeSplit(near: number, far: number, nCas: number, lamda: number){
+    public reset(){
+        const { cascadeFar, cascadeVPs } = this._directionalCascadeInfo;
+        const vec3 = new Vec3();
+        WebglRenderer.getInstance().updateCommonLights({
+            directLight: {
+                color: vec3,
+                intensity: 0,
+                dir: vec3,
+                hasShadow: false,
+                bias: 0,
+                normalBias: 0,
+                softShadow: false,
+                hasLight: false,
+            },
+            directShadow: {
+                cascadeFar,
+                cascadeVPs,
+            }
+        });
+        this._pointLightInfos = [];
+        this._spotLightInfos = [];
+    }
+    private createDefaultTexture(){
+        const gl = getSceneWebglContext();
+        const defaultTexture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, defaultTexture);
+        gl.texImage3D(
+            gl.TEXTURE_2D_ARRAY, 0, gl.DEPTH_COMPONENT32F, 1, 1,
+            1, 0, gl.DEPTH_COMPONENT, gl.FLOAT, null
+        );
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+        return defaultTexture;
+    }
+    private cascadeSplit(nCas: number, lamda: number, near: number, far: number){
         const uniform = (i: number) => near + (far - near) * (i / nCas);
         const log = (i: number) => near * Math.pow(far / near, i / nCas);
         const cascades: { near: number, far: number }[] = [];
@@ -67,95 +125,112 @@ export class LightInfo{
         return cascades;
     }
     private cascadeVP(
+        out: Mat4,
         cascade: { near: number, far: number },
-        camFov: number, camAspect: number, camView: Mat4,
-        shadowMapSize: number, lightDir: Vec3, zMul = 1
+        lightDir: Vec3, shadowMapSize: number, zMul = 1
     ){
-        const cascadeProj = Mat4.Perspective(new Mat4(), camFov, camAspect, cascade.near, cascade.far);
-        Mat4.Multiply(cascadeProj, cascadeProj, camView);
+        // scene's camera infos
+        const { fov, aspect } = GizmoOrbitCameraInfo.getInstance().camera;
+        const viewMat4 = GizmoOrbitCameraInfo.getInstance().viewMat4;
+
+        // calc the invertVP cascade
+        const cascadeProj = Mat4.Perspective(new Mat4(), fov, aspect, cascade.near, cascade.far);
+        Mat4.Multiply(cascadeProj, cascadeProj, viewMat4);
         Mat4.Invert(cascadeProj, cascadeProj);
         const invertVP = cascadeProj;
 
-        const ndcs = [
-            Vec3.FromValues(-1,-1,-1),
+        // ndc points to world points + calc world center and radius
+        const points = [
+            Vec3.FromValues(-1,-1,-1), // near
             Vec3.FromValues(1,-1,-1),
             Vec3.FromValues(-1, 1,-1),
             Vec3.FromValues(1, 1,-1),
-            Vec3.FromValues(-1,-1, 1),
+            Vec3.FromValues(-1,-1, 1), // far
             Vec3.FromValues(1,-1, 1),
             Vec3.FromValues(-1, 1, 1),
             Vec3.FromValues(1, 1, 1)
         ];
-        const corners: Vec3[] = [];
-        let center = Vec3.Zero(new Vec3());
-        for(const ndc of ndcs){
-            const corner = Vec3.TransformMat4(new Vec3(), ndc, invertVP);
-            corners.push(corner);
-            Vec3.Add(center, center, corner);
-        }
-        Vec3.Scale(center, center, 1 / 8);
-
+        const center = Vec3.Zero(new Vec3());
         let radius = 0;
-        for (const pt of corners) {
-            const dist = Vec3.Distance(pt, center);
+        for(const point of points){
+            Vec3.TransformMat4(point, point, invertVP);
+            Vec3.Add(center, center, point);
+        }
+        Vec3.Scale(center, center, 1 / 8); // world center
+        for (const point of points) {
+            const dist = Vec3.Distance(center, point);
             radius = Math.max(radius, dist);
         }
-        radius = Math.ceil(radius);
+        radius = Math.ceil(radius); // radius
 
-        let up = Vec3.FromValues(0, 1, 0);
-        if(Math.abs(Vec3.Dot(lightDir, up)) > 0.99) up = Vec3.FromValues(0, 0, 1);
+        //
+        const lightEye = new Vec3();
+        Vec3.Scale(lightEye, lightDir, radius); // lightDir * radius
+        Vec3.Sub(lightEye, center, lightEye); // center - lightDir * radius
+        const up = Vec3.FromValues(0, 1, 0);
+        if(Math.abs(Vec3.Dot(lightDir, up)) > 0.99) Vec3.Set(up, 0, 0, 1);
+        const lightViewMat4 = new Mat4();
+        const lightProjMat4 = new Mat4();
+        Mat4.LookAt(lightViewMat4, lightEye, center, up);
+        Mat4.OrthoNO(lightProjMat4, -radius, radius, -radius, radius, 0, radius * 2);
 
-        const texelPerWorld = shadowMapSize / (radius * 2);
-        const scaleMat4 = Mat4.FromScaling(new Mat4(), Vec3.FromValues(texelPerWorld,texelPerWorld,texelPerWorld));
-        const lookAtBase = Mat4.LookAt(new Mat4(), Vec3.Zero(new Vec3()), Vec3.Scale(new Vec3(), lightDir, -1), Vec3.FromValues(0, 1, 0));
-        const lookAt = Mat4.Multiply(new Mat4(), scaleMat4, lookAtBase);
-        Vec3.TransformMat4(center, center, lookAt);
-        center.values[0] = Math.floor(center.values[0]);
-        center.values[1] = Math.floor(center.values[1]);
-        Mat4.Invert(lookAt, lookAt);
-        Vec3.TransformMat4(center, center, lookAt);
+        return Mat4.Multiply(out, lightProjMat4, lightViewMat4);
 
-        let lightPos = Vec3.Sub(new Vec3(), center, Vec3.Scale(new Vec3(), lightDir, 0.001));
-        let lightViewMat4 = Mat4.LookAt(new Mat4(), lightPos, center, up);
+        
 
-        const lightClipMat4 = Mat4.Ortho(new Mat4(), -radius, radius, -radius, radius, -radius * zMul, radius);
-        const lightVPMat4 = Mat4.Multiply(new Mat4(), lightClipMat4, lightViewMat4);
-        return lightVPMat4;
+
+        // const texelPerWorld = shadowMapSize / (radius * 2);
+        // const scaleMat4 = Mat4.FromScaling(new Mat4(), Vec3.FromValues(texelPerWorld,texelPerWorld,texelPerWorld));
+        // const lookAtBase = Mat4.LookAt(new Mat4(), Vec3.Zero(new Vec3()), Vec3.Scale(new Vec3(), lightDir, -1), Vec3.FromValues(0, 1, 0));
+        // const lookAt = Mat4.Multiply(new Mat4(), scaleMat4, lookAtBase);
+        // Vec3.TransformMat4(center, center, lookAt);
+        // center.values[0] = Math.floor(center.values[0]);
+        // center.values[1] = Math.floor(center.values[1]);
+        // Mat4.Invert(lookAt, lookAt);
+        // Vec3.TransformMat4(center, center, lookAt);
+
+        // let lightPos = Vec3.Sub(new Vec3(), center, Vec3.Scale(new Vec3(), lightDir, 0.001));
+        // let lightViewMat4 = Mat4.LookAt(new Mat4(), lightPos, center, up);
+
+        // const lightClipMat4 = Mat4.Ortho(new Mat4(), -radius, radius, -radius, radius, -radius * zMul, radius);
+        // const lightVPMat4 = Mat4.Multiply(new Mat4(), lightClipMat4, lightViewMat4);
+        // return lightVPMat4;
     }
-    private cascadeVPs(lightDir: Vec3, shadowMapSize: number, nCas: number, lamda: number){
-        const { near, far, fov, aspect } = GizmoOrbitCameraInfo.getInstance().camera;
-        const camView = GizmoOrbitCameraInfo.getInstance().viewMat4;
-        const cascades = this.cascadeSplit(near, far, nCas, lamda);
-        const cascadeVPs = cascades.map(
-            cas => this.cascadeVP(cas, fov, aspect, camView, shadowMapSize, lightDir, 1)
-        );
-        return [cascades.map(c => c.far), cascadeVPs] as const;
-    }
-
     private buildDirectionalLightShadowMap(
-        light: DirectionalLight, forward: Vec3, nodes: NodeState[]
+        light: DirectionalLight, forward: Vec3
     ){
         const { enable, mapSize } = light.shadow;
         if(!enable) return;
 
+        // prepare data
+        const { nCas, lamda, cascadeFar, cascadeVPs } = this._directionalCascadeInfo;
+        const { near } = GizmoOrbitCameraInfo.getInstance().camera;
+        const cacades = this.cascadeSplit(nCas, lamda, near, 200);
+        cacades.forEach((cacade, index) => {
+            cascadeFar.values[index] = cacade.far;
+            this.cascadeVP(cascadeVPs[index], cacade, forward, mapSize, 1);
+        });
+
+        // prepera render
         const gl = getSceneWebglContext();
         const [,,sceneWidth, sceneHeight] = gl.getParameter(gl.VIEWPORT) as [number, number, number, number];
-        // config
-        const nCas = 4;
-        const lamda = 0.8;
-        const [cascadeFars, cascadeVPs] = this.cascadeVPs(forward, mapSize, nCas, lamda);
         // delete prev texture
         if(
-            this._directinalShadowWebgl.texture &&
-            this._directinalShadowWebgl.mapSize !== mapSize
+            this._directinalWebglCache.texture &&
+            this._directinalWebglCache.mapSize !== mapSize
         ){
-            gl.deleteTexture(this._directinalShadowWebgl.texture);
-            this._directinalShadowWebgl.texture = undefined;
+            gl.deleteTexture(this._directinalWebglCache.texture);
+            this._directinalWebglCache.texture = undefined;
         }
-        // create texture
-        let depthMapTexture = this._directinalShadowWebgl.texture;
+        // try create texture
+        let depthMapTexture = this._directinalWebglCache.texture;
         if(!depthMapTexture){
+            // cache
             depthMapTexture = gl.createTexture();
+            this._directinalWebglCache.texture = depthMapTexture;
+            this._directinalWebglCache.mapSize = mapSize;
+
+            // create
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, depthMapTexture);
             gl.texImage3D(
                 gl.TEXTURE_2D_ARRAY, 0, gl.DEPTH_COMPONENT32F, mapSize, mapSize,
@@ -163,21 +238,22 @@ export class LightInfo{
             );
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT);
-            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
+            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-            this._directinalShadowWebgl.texture = depthMapTexture;
-            this._directinalShadowWebgl.mapSize = mapSize;
         }
-        // create fbo
-        let depthMapFBO = this._directinalShadowWebgl.fbo;
+        // try create fbo
+        let depthMapFBO = this._directinalWebglCache.fbo;
         if(!depthMapFBO){
+            // cache
             depthMapFBO = gl.createFramebuffer();
+            this._directinalWebglCache.fbo = depthMapFBO;
+
+            // create
             gl.bindFramebuffer(gl.FRAMEBUFFER, depthMapFBO);
             gl.drawBuffers([gl.NONE]);
             gl.readBuffer(gl.NONE);
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            this._directinalShadowWebgl.fbo = depthMapFBO;
         }
         // program
         gl.viewport(0, 0, mapSize, mapSize);
@@ -185,32 +261,14 @@ export class LightInfo{
         for(let i = 0; i < nCas; i++){
             gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, depthMapTexture, 0, i);
             gl.clear(gl.DEPTH_BUFFER_BIT);
-            this.renderNodes(cascadeVPs[i], nodes);
+            this.renderNodes(cascadeVPs[i]);
         }
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, sceneWidth, sceneHeight);
-
-        // free
-        return {
-            cascadeFars, cascadeVPs, cascadeShadowMap: depthMapTexture
-        }
+        gl.viewport(0, 0, sceneWidth, sceneHeight); // reset viewport
     }
-    private renderNodes(lightVPMat4: Mat4, nodes: NodeState[]){
-        for(const node of nodes){
-            const meshComponent = ComponentHelper.FindComponentByType(node.components, "Mesh");
-            if(!meshComponent) continue;
-            const webglMeshs = AssetCache.getInstance().getWebglMeshes(meshComponent.meshRef);
-            if(!webglMeshs) continue;
-            const modelMat4 = NodesInfo.getInstance().nodeInfos.get(node.id)?.worldMatrix;
-            if(!modelMat4) continue;
-            for(const webglMesh of webglMeshs){
-                webglMesh.renderWithShadowMapShader(lightVPMat4, modelMat4);
-            }
+    private renderNodes(lightVPMat4: Mat4){
+        for(const renderNodeData of this._opaqueNodes){
+            WebglRenderer.getInstance().renderShadow(renderNodeData, lightVPMat4);
         }
-    }
-    public reset(){
-        this._directionalInfos = [];
-        this._pointLightInfos = [];
-        this._spotLightInfos = [];
     }
 }

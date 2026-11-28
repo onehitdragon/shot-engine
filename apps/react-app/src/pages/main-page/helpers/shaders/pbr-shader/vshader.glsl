@@ -1,8 +1,8 @@
 #version 300 es
 
 uniform mat4 u_MvpMatrix;
-uniform mat4 u_ModelMatrix;
 uniform mat3 u_NormalMatrix;
+uniform mat4 u_ModelMatrix;
 layout (location = 0) in vec3 a_Position;
 layout (location = 1) in vec3 a_Normal;
 layout (location = 2) in vec2 a_TextCoord;

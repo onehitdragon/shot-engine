@@ -7,15 +7,18 @@ import type { MeshAsset, SimpleMaterialAsset } from "@shot-engine/types";
 import { v4 as uuidv4 } from "uuid";
 import { WebglMesh } from "./WebglMesh";
 import type { RenderNodeData } from "../../components/scene-tab/SceneRenderer";
+import { LightInfo } from "../asset-cache/LightInfo";
 
 type ShaderContext = {
     program: WebGLProgram,
     // vertex
-    u_MvpMatrixLoc: WebGLUniformLocation,
+    u_normalMat4Loc: WebGLUniformLocation,
+    u_modelMat4Loc: WebGLUniformLocation,
     // fragment
+    u_colorLoc: WebGLUniformLocation,
     u_transparentModeLoc: WebGLUniformLocation,
     u_alphaCutoffLoc: WebGLUniformLocation,
-    u_colorLoc: WebGLUniformLocation,
+    u_cascadeShadowMapLoc: WebGLUniformLocation,
 }
 export class WebglSimpleShader{
     private static _instance: WebglSimpleShader;
@@ -56,11 +59,17 @@ export class WebglSimpleShader{
         )
         this._program = {
             program: simpleProgram,
-            u_MvpMatrixLoc: WebglHelper.getUniformLocation(gl, simpleProgram, "u_MvpMatrix"),
+            u_normalMat4Loc: WebglHelper.getUniformLocation(gl, simpleProgram, "u_normalMat4"),
+            u_modelMat4Loc: WebglHelper.getUniformLocation(gl, simpleProgram, "u_modelMat4"),
             u_transparentModeLoc: WebglHelper.getUniformLocation(gl, simpleProgram, "u_transparentMode"),
             u_alphaCutoffLoc: WebglHelper.getUniformLocation(gl, simpleProgram, "u_alphaCutoff"),
             u_colorLoc: WebglHelper.getUniformLocation(gl, simpleProgram, "u_color"),
+            u_cascadeShadowMapLoc: WebglHelper.getUniformLocation(gl, simpleProgram, "u_cascadeShadowMap"),
         }
+        const matricesBLockIndex = WebglHelper.getUniformBlockIndex(gl, simpleProgram, "Matrices");
+        const lightsBLockIndex = WebglHelper.getUniformBlockIndex(gl, simpleProgram, "Lights");
+        gl.uniformBlockBinding(simpleProgram, matricesBLockIndex, 0);
+        gl.uniformBlockBinding(simpleProgram, lightsBLockIndex, 1);
 
         // const skinProgram = WebglHelper.createProgram(
         //     gl,
@@ -97,6 +106,10 @@ export class WebglSimpleShader{
             const stride = position.itemSize + normal.itemSize + uv.itemSize + tangent.itemSize + joint.itemSize + weight.itemSize;
             gl.vertexAttribPointer(0, 3, position.type, position.normalized, stride, 0);
             gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(1, 3, normal.type, normal.normalized, stride, position.itemSize);
+            gl.enableVertexAttribArray(1);
+            gl.vertexAttribPointer(2, 2, uv.type, uv.normalized, stride, position.itemSize + normal.itemSize);
+            gl.enableVertexAttribArray(2);
             vbos.bindIndexVBO();
         gl.bindVertexArray(null);
         return vao;
@@ -126,7 +139,7 @@ export class WebglSimpleShader{
     // }
     private renderMesh(renderNodeData: RenderNodeData, webglMesh: WebglMesh){
         const { primitive, materialAsset, transforms } = renderNodeData;
-        const { mvpMat4 } = transforms;
+        const { modelMat4, normalMat3 } = transforms;
         const { transparent, alphaCutoff, color } = materialAsset as SimpleMaterialAsset;
 
         // get vao
@@ -135,14 +148,26 @@ export class WebglSimpleShader{
         // set uniforms
         const gl = this._gl;
         const shaderContext = this._program;
-        const { program, u_MvpMatrixLoc, u_transparentModeLoc, u_alphaCutoffLoc, u_colorLoc } = shaderContext;
+        const { program, u_modelMat4Loc, u_normalMat4Loc,
+            u_transparentModeLoc, u_alphaCutoffLoc,
+            u_colorLoc, u_cascadeShadowMapLoc
+        } = shaderContext;
         gl.useProgram(program);
-        gl.uniformMatrix4fv(u_MvpMatrixLoc, false, mvpMat4.values);
+        // matrices uniforms
+        gl.uniformMatrix4fv(u_modelMat4Loc, false, modelMat4.values);
+        gl.uniformMatrix3fv(u_normalMat4Loc, false, normalMat3.values);
+        // alpha uniforms
         if(transparent === "opaque") gl.uniform1i(u_transparentModeLoc, 0);
         else if(transparent === "mask") gl.uniform1i(u_transparentModeLoc, 1);
         else gl.uniform1i(u_transparentModeLoc, 2);
         gl.uniform1f(u_alphaCutoffLoc, alphaCutoff);
+        // color uniforms
         gl.uniform4fv(u_colorLoc, color.values);
+        // lights uniforms
+        const shadownMap = LightInfo.getInstance().directinalShadowMapWebglTexture;
+        gl.activeTexture(gl.TEXTURE31);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, shadownMap);
+        gl.uniform1i(u_cascadeShadowMapLoc, 31);
 
         // render
         if(transparent === "blend"){

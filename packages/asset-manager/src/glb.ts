@@ -1,11 +1,14 @@
 import { NodeIO, Node, Texture, Mesh, Material, vec4, vec3, GLTF, Primitive, Skin, TextureInfo } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { normals, unweld, tangents, weld } from "@gltf-transform/functions";
-import { generateTangents } from 'mikktspace';
+import { normals, unweld, tangents, weld, dequantize, unwrap, convertPrimitiveToTriangles } from "@gltf-transform/functions";
 import path from "node:path";
 import * as ShotEngineType from "@shot-engine/types";
 import { v4 as uuidv4 } from "uuid";
 import * as math from "@shot-engine/math";
+import draco3d from 'draco3dgltf';
+import { MeshoptDecoder } from 'meshoptimizer';
+import * as watlas from "watlas";
+import { generateTangents } from 'mikktspace';
 
 type GLB = {
     meshAssets: Map<string, GLBMesh>,
@@ -35,16 +38,43 @@ type GLBPrefab = {
 export async function readGLBFile(filePath: string){
     const io = new NodeIO()
     .registerExtensions(ALL_EXTENSIONS)
-    .registerDependencies({});
-
+    .registerDependencies({
+        'draco3d.decoder': await draco3d.createDecoderModule(),
+        'meshopt.decoder': MeshoptDecoder
+    });
     const document = await io.read(filePath);
-    await document.transform(normals({ overwrite: false }));
-    await document.transform(unweld());
-    await document.transform(
-        tangents({generateTangents})
-    );
-    await document.transform(weld());
     const root = document.getRoot();
+
+    // remove primitive or mesh have bad mode
+    for(const mesh of root.listMeshes()){
+        const removedPrimitive: Primitive[] = [];
+        const primLength = mesh.listPrimitives().length;
+        for(const prim of mesh.listPrimitives()){
+            let mode = prim.getMode();
+            if(mode === 5 || mode === 6){ // TRIANGLE_STRIP, TRIANGLE_FAN
+                convertPrimitiveToTriangles(prim);
+                mode = prim.getMode();
+            }
+            if(mode !== 4) removedPrimitive.push(prim); //  remove all except TRIANGLES
+        }
+        for(const removedPrim of removedPrimitive){
+            mesh.removePrimitive(removedPrim);
+        }
+        if(primLength === removedPrimitive.length){
+            mesh.dispose();
+        }
+    }
+    
+    // attribute to float
+    await document.transform(dequantize());
+    // try gen normal
+    await document.transform(normals({ overwrite: false }));
+    // try gen uv
+    await document.transform(unwrap({ watlas, overwrite: false }));
+    // try gen tangent
+    await document.transform(unweld());
+    await document.transform(tangents({ generateTangents, overwrite: false }));
+    await document.transform(weld());
     
     // set ids
     for(const node of root.listNodes()){
@@ -186,10 +216,10 @@ export async function readGLBFile(filePath: string){
         }
         for(const primitive of mesh.listPrimitives()){
             const [indices, indexType, indexCount] = getIndices(primitive);
-            const positions = getAttribute(primitive, "POSITION"); // vec3
-            const normals = getAttribute(primitive, "NORMAL"); // vec3
-            const uvs = getAttribute(primitive, "TEXCOORD_0"); // vec2
-            const tangents = getAttribute(primitive, "TANGENT"); // vec4
+            const positions = getAttribute(primitive, "POSITION" , "float32x3"); // vec3
+            const normals = getAttribute(primitive, "NORMAL", "float32x3"); // vec3
+            const uvs = getAttribute(primitive, "TEXCOORD_0", "float32x2"); // vec2
+            const tangents = getAttribute(primitive, "TANGENT", "float32x4"); // vec4
             let attribute: ShotEngineType.MeshAsset["primitives"][0]["attribute"];
             if(!skin){
                 const interleaveArray = createInterleaveArr(positions, normals, uvs, tangents);
@@ -199,13 +229,13 @@ export async function readGLBFile(filePath: string){
                     normal: normals,
                     uv: uvs,
                     tangent: tangents,
-                    joint: { type: -1, normalized: false, itemSize: 0, count: 0 },
-                    weight: { type: -1, normalized: false, itemSize: 0, count: 0 },
+                    joint: { type: "uint16x4", itemSize: 0, count: 0 },
+                    weight: { type: "float32x4", itemSize: 0, count: 0 },
                 }
             }
             else{
-                const joints = getAttribute(primitive, "JOINTS_0"); // vec4
-                const weights = getAttribute(primitive, "WEIGHTS_0"); // vec4
+                const joints = getAttribute(primitive, "JOINTS_0", "uint16x4"); // vec4
+                const weights = getAttribute(primitive, "WEIGHTS_0", "float32x4"); // vec4
                 const interleaveArray = createSkinInterleaveArr(
                     positions, normals, uvs, tangents, joints, weights
                 );
@@ -224,7 +254,7 @@ export async function readGLBFile(filePath: string){
                 attribute,
                 indexType,
                 indexCount,
-                drawMode: primitive.getMode(),
+                drawMode: "triangle-list",
                 aabb: ShotEngineType.AABB.FromVertices([...new Float32Array(positions.buffer.buffer)]),
             });
         }
@@ -381,26 +411,70 @@ function getWrapMode(wrapMode: GLTF.TextureWrapMode): ShotEngineType.AssetProper
 function getIndices(primitive: Primitive){
     const accessor = primitive.getIndices();
     if(!accessor) throw `bad glb: missing indices`;
-    const array = accessor.getArray();
+    // check component type
+    let componentType = accessor.getComponentType();
+    if(componentType !== 5121 && componentType !== 5123 && componentType !== 5125) throw "bad glb: type indcies";
+
+    // get array
+    let array = accessor.getArray();
     if(!array) throw `bad glb: missing indices`;
+    if(componentType === 5121){
+        array = new Uint16Array(array);
+        componentType = 5123;
+    }
+
     // copy
     const indices = new Uint8Array(array.byteLength);
     indices.set(new Uint8Array(array.buffer));
-    return [indices, accessor.getComponentType() as number, accessor.getCount()] as const;
+    return [indices, componentType === 5123 ? "uint16" : "uint32", accessor.getCount()] as const;
 }
-function getAttribute(primitive: Primitive, name: string){
+function getAttribute(
+    primitive: Primitive, name: string,
+    type: "float32x3" | "float32x2" | "float32x4" | "uint16x4"
+){
     const accessor = primitive.getAttribute(name);
     if(!accessor) throw `bad glb: missing attribute ${name}`;
-    const array = accessor.getArray();
+    let array = accessor.getArray();
     if(!array) throw `bad glb: missing attribute ${name}`;
+
+    // check type
+    const normalized = accessor.getNormalized();
+    if(normalized) throw "cant normalized, require call dequantize";
+    const componentType = accessor.getComponentType();
+    let itemSize = accessor.getElementSize() * accessor.getComponentSize();
+    let resolvedType: "float32x3" | "float32x2" | "float32x4" | "uint16x4";
+    if(type === "float32x3"){
+        if(componentType !== 5126 || itemSize !== 12) throw `bad glb: attribute type mismatch ${type}`;
+        resolvedType = "float32x3";
+    }
+    else if(type === "float32x2"){
+        if(componentType !== 5126 || itemSize !== 8) throw `bad glb: attribute type mismatch ${type}`;
+        resolvedType = "float32x2";
+    }
+    else if(type === "float32x4"){
+        if(componentType !== 5126 || itemSize !== 16) throw `bad glb: attribute type mismatch ${type}`;
+        resolvedType = "float32x4";
+    }
+    else if(type === "uint16x4"){
+        if(componentType === 5121 && itemSize === 4){
+            const newArray = new Uint16Array(array.length);
+            newArray.set(array);
+            array = newArray;
+            itemSize = 8;
+        }
+        else if(componentType === 5123 && itemSize === 8){}
+        else throw `bad glb: attribute type mismatch ${type}`;
+        resolvedType = "uint16x4";
+    }
+    else throw `bad glb: attribute type mismatch ${type}`;
+
     // copy
     const buffer = new Uint8Array(array.byteLength);
     buffer.set(new Uint8Array(array.buffer));
     return {
         buffer,
-        itemSize: accessor.getElementSize() * accessor.getComponentSize(),
-        type: accessor.getComponentType() as number,
-        normalized: accessor.getNormalized(),
+        itemSize,
+        type: resolvedType,
         count: accessor.getCount(),
     };
 }

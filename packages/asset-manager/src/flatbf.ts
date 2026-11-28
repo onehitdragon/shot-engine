@@ -24,7 +24,7 @@ import {
     Material,
     SimpleMaterial,
     PbrMaterial,
-    GLTypeAndNormalized
+    PrimitiveAttributeInfo,
 } from "../fbs-gen/fbsasset.js";
 import { buildSceneNode, buildVec3, buildVec4, getFloat32Array, getUint8Array, getVec3, getVec4, readGameObject } from "./flatbfUtil.js";
 // import * as RTAsset from "./runtime-asset.js";
@@ -61,12 +61,18 @@ export function saveMeshAssetBinary(meshAsset: ShotEngineType.MeshAsset, filePat
     const builder = new Builder(1024);
     const primitiveOffsets: Offset[] = [];
     for(const prim of meshAsset.primitives){
-        const positonOffset = buildGLTypeAndNormalized(builder, prim.attribute.position);
-        const normalOffset = buildGLTypeAndNormalized(builder, prim.attribute.normal);
-        const uvOffset = buildGLTypeAndNormalized(builder, prim.attribute.uv);
-        const tangentOffset = buildGLTypeAndNormalized(builder, prim.attribute.tangent);
-        const jointOffset = buildGLTypeAndNormalized(builder, prim.attribute.joint);
-        const weightOffset = buildGLTypeAndNormalized(builder, prim.attribute.weight);
+        const positonOffset = buildPrimitiveAttributeInfo(builder, prim.attribute.position);
+        const normalOffset = buildPrimitiveAttributeInfo(builder, prim.attribute.normal);
+        const uvOffset = buildPrimitiveAttributeInfo(builder, prim.attribute.uv);
+        const tangentOffset = buildPrimitiveAttributeInfo(builder, prim.attribute.tangent);
+        let jointOffset: number | undefined = undefined;
+        let weightOffset: number | undefined = undefined;
+        if(prim.attribute.joint){
+            jointOffset = buildPrimitiveAttributeInfo(builder, prim.attribute.joint);
+        }
+        if(prim.attribute.weight){
+            weightOffset = buildPrimitiveAttributeInfo(builder, prim.attribute.weight);
+        }
         const interleaveArrayOffset = PrimitiveAttribute.createInterleaveArrayVector(builder, prim.attribute.interleaveArray);
         PrimitiveAttribute.startPrimitiveAttribute(builder);
         PrimitiveAttribute.addInterleaveArray(builder, interleaveArrayOffset);
@@ -74,11 +80,18 @@ export function saveMeshAssetBinary(meshAsset: ShotEngineType.MeshAsset, filePat
         PrimitiveAttribute.addNormal(builder, normalOffset);
         PrimitiveAttribute.addUv(builder, uvOffset);
         PrimitiveAttribute.addTangent(builder, tangentOffset);
-        PrimitiveAttribute.addJoint(builder, jointOffset);
-        PrimitiveAttribute.addWeight(builder, weightOffset);
+        if(jointOffset !== undefined){
+            PrimitiveAttribute.addJoint(builder, jointOffset);
+        }
+        if(weightOffset !== undefined){
+            PrimitiveAttribute.addWeight(builder, weightOffset);
+        }
         const attrOffset = PrimitiveAttribute.endPrimitiveAttribute(builder);
 
         const indicesOffset = builder.createByteVector(prim.indices);
+        const indexTypeOffset = builder.createString(prim.indexType);
+
+        const drawModeOffset = builder.createString(prim.drawMode);
 
         const minOffset = buildVec3(builder, prim.aabb.min);
         const maxOffset = buildVec3(builder, prim.aabb.max);
@@ -90,9 +103,9 @@ export function saveMeshAssetBinary(meshAsset: ShotEngineType.MeshAsset, filePat
         Primitive.startPrimitive(builder);
         Primitive.addAttribute(builder, attrOffset);
         Primitive.addIndices(builder, indicesOffset);
-        Primitive.addIndexType(builder, prim.indexType);
+        Primitive.addIndexType(builder, indexTypeOffset);
         Primitive.addIndexCount(builder, prim.indexCount);
-        Primitive.addDrawMode(builder, prim.drawMode);
+        Primitive.addDrawMode(builder, drawModeOffset);
         Primitive.addAabb(builder, aabbOffset);
         primitiveOffsets.push(Primitive.endPrimitive(builder));
     }
@@ -369,17 +382,17 @@ export function readMeshAsset(filePath: string){
         asset.primitives.push({
             attribute: {
                 interleaveArray: getUint8Array(attr.interleaveArrayArray()),
-                position: readGLTypeAndNormalized(attr.position()),
-                normal: readGLTypeAndNormalized(attr.normal()),
-                uv: readGLTypeAndNormalized(attr.uv()),
-                tangent: readGLTypeAndNormalized(attr.tangent()),
-                joint: readGLTypeAndNormalized(attr.joint()),
-                weight: readGLTypeAndNormalized(attr.weight()),
+                position: readPrimitiveAttributeInfo(attr.position()),
+                normal: readPrimitiveAttributeInfo(attr.normal()),
+                uv: readPrimitiveAttributeInfo(attr.uv()),
+                tangent: readPrimitiveAttributeInfo(attr.tangent()),
+                joint: readPrimitiveAttributeInfo(attr.joint()),
+                weight: readPrimitiveAttributeInfo(attr.weight()),
             },
             indices: getUint8Array(prim.indicesArray()),
-            indexType: prim.indexType(),
+            indexType: prim.indexType() as any,
             indexCount: prim.indexCount(),
-            drawMode: prim.drawMode(),
+            drawMode: prim.drawMode() as any,
             aabb: {
                 min: getVec3(prim.aabb()?.min()),
                 max: getVec3(prim.aabb()?.max()),
@@ -625,17 +638,17 @@ export function readFontAsset(filePath: string){
 }
 
 //helper
-function buildGLTypeAndNormalized(builder: Builder, { type, normalized, itemSize, count }: ShotEngineType.GLTypeAndNormalized){
-    GLTypeAndNormalized.startGLTypeAndNormalized(builder);
-    GLTypeAndNormalized.addType(builder, type);
-    GLTypeAndNormalized.addNormalized(builder, normalized);
-    GLTypeAndNormalized.addItemSize(builder, itemSize);
-    GLTypeAndNormalized.addCount(builder, count);
-    return GLTypeAndNormalized.endGLTypeAndNormalized(builder);
+function buildPrimitiveAttributeInfo(builder: Builder, { type, itemSize, count }: ShotEngineType.PrimitiveAttributeInfo){
+    const typeOffset = builder.createString(type);
+    PrimitiveAttributeInfo.startPrimitiveAttributeInfo(builder);
+    PrimitiveAttributeInfo.addType(builder, typeOffset);
+    PrimitiveAttributeInfo.addItemSize(builder, itemSize);
+    PrimitiveAttributeInfo.addCount(builder, count);
+    return PrimitiveAttributeInfo.endPrimitiveAttributeInfo(builder);
 }
-function readGLTypeAndNormalized(obj?: GLTypeAndNormalized | null): ShotEngineType.GLTypeAndNormalized{
-    if(obj) return { type: obj.type(), normalized: obj.normalized(), itemSize: obj.itemSize(), count: obj.count() }
-    return { type: -1, normalized: false, itemSize: 0, count: 0 }
+function readPrimitiveAttributeInfo(obj?: PrimitiveAttributeInfo | null): ShotEngineType.PrimitiveAttributeInfo{
+    if(obj) return { type: obj.type() as any || "float32x3", itemSize: obj.itemSize(), count: obj.count() }
+    return { type: "float32x3", itemSize: 0, count: 0 }
 }
 function cullingToNum(culling: ShotEngineType.MaterialAsset["culling"]){
     if(culling === "none") return 0;

@@ -1,7 +1,6 @@
 import { WebglHelper } from "./WebglHelper";
 import gridShadingVShaderSource from "../shaders/axis-shader/vshader.glsl?raw";
 import gridShadingFShaderSource from "../shaders/axis-shader/fshader.glsl?raw";
-import { Mat4 } from "@shot-engine/math";
 
 export class WebglAxisShader{
   private static _instance: WebglAxisShader;
@@ -11,7 +10,6 @@ export class WebglAxisShader{
   }
   private _gl: WebGL2RenderingContext;
   private _program: WebGLProgram;
-  private _u_VpMatrixLoc: WebGLUniformLocation;
   private _a_PositionLoc: number;
   private _a_ColorLoc: number;
   private _vao: WebGLVertexArrayObject;
@@ -25,7 +23,8 @@ export class WebglAxisShader{
         { type: gl.FRAGMENT_SHADER, source: gridShadingFShaderSource },
       ]
     );
-    this._u_VpMatrixLoc = WebglHelper.getUniformLocation(gl, this._program, "u_VpMatrix");
+    const matricesBLockIndex = WebglHelper.getUniformBlockIndex(gl, this._program, "Matrices");
+    gl.uniformBlockBinding(this._program, matricesBLockIndex, 0);
     this._a_PositionLoc = WebglHelper.getAttrLocation(gl, this._program, "a_Position");
     this._a_ColorLoc = WebglHelper.getAttrLocation(gl, this._program, "a_Color");
     this._vao = this.initVAO();
@@ -63,10 +62,9 @@ export class WebglAxisShader{
     gl.bindVertexArray(null);
     return vao;
   }
-  render(vpMat4: Mat4){
+  render(){
     const gl = this._gl;
     gl.useProgram(this._program);
-    gl.uniformMatrix4fv(this._u_VpMatrixLoc, false, vpMat4.values);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-1.0, -1.0);
     gl.bindVertexArray(this._vao);

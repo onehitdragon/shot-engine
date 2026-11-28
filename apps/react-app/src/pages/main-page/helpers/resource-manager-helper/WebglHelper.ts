@@ -38,6 +38,11 @@ export class WebglHelper{
         if(!u_Loc) throw `uniform ${name} dont exist`;
         return u_Loc;
     };
+    static getUniformBlockIndex(gl: WebGL2RenderingContext, program: WebGLProgram, name: string){
+        const index = gl.getUniformBlockIndex(program, name);
+        if(index === gl.INVALID_INDEX) throw `uniform block ${name} dont exist`;
+        return index;
+    }
     static getAttrLocation(gl: WebGL2RenderingContext, program: WebGLProgram, name: string){
         const a_Loc = gl.getAttribLocation(program, name);
         if(a_Loc < 0) throw `attribute ${name} dont exist`;
@@ -61,6 +66,18 @@ export class WebglHelper{
         this.bindIndexBuffer(gl, buffer);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STATIC_DRAW);
         this.unbindIndexBuffer(gl);
+        return buffer;
+    }
+    static createUniformBuffer(
+        gl: WebGL2RenderingContext,
+        sizeInByte: number,
+        bindingPointIndex: number
+    ){
+        const buffer = gl.createBuffer();
+        this.bindUniformBuffer(gl, buffer);
+        gl.bufferData(gl.UNIFORM_BUFFER, sizeInByte, gl.STATIC_DRAW);
+        gl.bindBufferBase(gl.UNIFORM_BUFFER, bindingPointIndex, buffer);
+        this.unbindUniformBuffer(gl);
         return buffer;
     }
     static deleteVertexBuffer(
@@ -110,5 +127,11 @@ export class WebglHelper{
     }
     static unbindIndexBuffer(gl: WebGL2RenderingContext){
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+    }
+    static bindUniformBuffer(gl: WebGL2RenderingContext, buffer: WebGLBuffer){
+        gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
+    }
+    static unbindUniformBuffer(gl: WebGL2RenderingContext){
+        gl.bindBuffer(gl.UNIFORM_BUFFER, null);
     }
 }

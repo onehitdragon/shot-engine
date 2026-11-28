@@ -1,7 +1,6 @@
 import { WebglHelper } from "./WebglHelper";
 import gridShadingVShaderSource from "../shaders/grid-shader/vshader.glsl?raw";
 import gridShadingFShaderSource from "../shaders/grid-shader/fshader.glsl?raw";
-import { Mat4 } from "@shot-engine/math";
 
 export class WebglGridShader{
     private static _instance: WebglGridShader;
@@ -11,7 +10,6 @@ export class WebglGridShader{
     }
     private _gl: WebGL2RenderingContext;
     private _program: WebGLProgram;
-    private _u_VpMatrixLoc: WebGLUniformLocation;
     private _a_PositionLoc: number;
     private _vao: WebGLVertexArrayObject;
 
@@ -24,7 +22,8 @@ export class WebglGridShader{
                 { type: gl.FRAGMENT_SHADER, source: gridShadingFShaderSource },
             ]
         );
-        this._u_VpMatrixLoc = WebglHelper.getUniformLocation(gl, this._program, "u_VpMatrix");
+        const matricesBLockIndex = WebglHelper.getUniformBlockIndex(gl, this._program, "Matrices");
+        gl.uniformBlockBinding(this._program, matricesBLockIndex, 0);
         this._a_PositionLoc = WebglHelper.getAttrLocation(gl, this._program, "a_Position");
         this._vao = this.initVAO();
     }
@@ -43,10 +42,9 @@ export class WebglGridShader{
         gl.bindVertexArray(null);
         return vao;
     }
-    render(vpMat4: Mat4){
+    render(){
         const gl = this._gl;
         gl.useProgram(this._program);
-        gl.uniformMatrix4fv(this._u_VpMatrixLoc, false, vpMat4.values);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.bindVertexArray(this._vao);

@@ -2392,7 +2392,7 @@ export class Mat4{
     outValues[3] = 0; outValues[7] = 0; outValues[11] = 0; outValues[15] = 1;
     return out;
   }
-  /** create perspective matrix with bounds */
+  /** create perspective matrix with bounds, with z [-1, 1]*/
   public static Frustum(out: Mat4, left: number, right: number, bottom: number, top: number, near: number, far: number){
     const rl = 1 / (right - left);
     const tb = 1 / (top - bottom);
@@ -2708,11 +2708,19 @@ export class Mat4{
 
     return out;
   }
-  /** orthogonal projection matrix with negative -> one [-1, 1] */
+  /** orthogonal projection matrix with z negative -> one [-1, 1] 
+   * @ near, far is positive
+   * @ z = -near => -1
+   * @ z = -far => 1
+  */
   public static Ortho(out: Mat4, left: number, right: number, bottom: number, top: number, near: number, far: number){
     return Mat4.OrthoNO(out, left, right, bottom, top, near, far);
   }
-  /** orthogonal projection matrix with negative -> one [-1, 1] */
+  /** orthogonal projection matrix with z negative -> one [-1, 1] 
+   * @ near, far is positive
+   * @ z = -near => -1
+   * @ z = -far => 1
+  */
   public static OrthoNO(out: Mat4, left: number, right: number, bottom: number, top: number, near: number, far: number){
     const lr = 1 / (left - right);
     const bt = 1 / (bottom - top);
@@ -2741,11 +2749,52 @@ export class Mat4{
     
     return out;
   }
-  /** perspective projection matrix with negative -> one [-1, 1] */
+  /** orthogonal projection matrix with z zero -> one [0, 1] 
+   * @ near, far is positive
+   * @ z = -near => 0
+   * @ z = -far => 1
+  */
+  public static OrthoZO(out: Mat4, left: number, right: number, bottom: number, top: number, near: number, far: number){
+    const lr = 1 / (left - right);
+    const bt = 1 / (bottom - top);
+    const nf = 1 / (near - far);
+
+    const outValues = out.values;
+    outValues[0] = -2 * lr;
+    outValues[1] = 0;
+    outValues[2] = 0;
+    outValues[3] = 0;
+
+    outValues[4] = 0;
+    outValues[5] = -2 * bt;
+    outValues[6] = 0;
+    outValues[7] = 0;
+
+    outValues[8] = 0;
+    outValues[9] = 0;
+    outValues[10] = nf;
+    outValues[11] = 0;
+
+    outValues[12] = (left + right) * lr;
+    outValues[13] = (bottom + top) * bt;
+    outValues[14] = (near) * nf;
+    outValues[15] = 1;
+    
+    return out;
+  }
+  /** perspective projection matrix with z negative -> one [-1, 1]
+   * @ near, far is positive
+   * @ z = -near => -1
+   * @ z = -far => 1
+   */
   public static Perspective(out: Mat4, fovy: number, aspect: number, near: number, far: number){
     return Mat4.PerspectiveNO(out, fovy, aspect, near, far);
   }
-  /** perspective projection matrix with negative -> one [-1, 1] */
+  /** perspective projection matrix with z negative -> one [-1, 1]
+   * @ near, far is positive
+   * @ z = -near => -1
+   * @ z = -far => 1
+   */
   public static PerspectiveNO(out: Mat4, fovy: number, aspect: number, near: number, far: number){
     const k = 1 / Math.tan(fovy / 2);
     const nf = 1 / (near - far);
@@ -2769,6 +2818,38 @@ export class Mat4{
     outValues[12] = 0;
     outValues[13] = 0;
     outValues[14] = 2 * near * far * nf;
+    outValues[15] = 0;
+
+    return out;
+  }
+  /** perspective projection matrix with z zero -> one [0, 1] 
+   * @ near, far is positive
+   * @ z = -near => 0
+   * @ z = -far => 1
+  */
+  public static PerspectiveZO(out: Mat4, fovy: number, aspect: number, near: number, far: number){
+    const k = 1 / Math.tan(fovy / 2);
+    const nf = 1 / (near - far);
+
+    const outValues = out.values;
+    outValues[0] = k / aspect;
+    outValues[1] = 0;
+    outValues[2] = 0;
+    outValues[3] = 0;
+
+    outValues[4] = 0;
+    outValues[5] = k;
+    outValues[6] = 0;
+    outValues[7] = 0;
+
+    outValues[8] = 0;
+    outValues[9] = 0;
+    outValues[10] = far * nf;
+    outValues[11] = -1;
+
+    outValues[12] = 0;
+    outValues[13] = 0;
+    outValues[14] = near * far * nf;
     outValues[15] = 0;
 
     return out;

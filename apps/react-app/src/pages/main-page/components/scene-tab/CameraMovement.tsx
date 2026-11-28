@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../../../../global-state/hooks";
 import { sphereCoordinateToCartesian } from "../../helpers/math-helpers/sphere-coordinate-helpers";
-import { updateAspect, updateCamera } from "../../../../global-state/slices/gizmo-orbit-camera-slice";
+import { updateCamera } from "../../../../global-state/slices/gizmo-orbit-camera-slice";
 import { clamp } from "lodash";
-import { getSceneCanvas, getSceneWebglContext } from "../../helpers/resource-manager-helper/CanvasHelper";
 import { Vec3 } from "@shot-engine/math";
 
 export function CameraMovement(){
@@ -89,23 +88,5 @@ export function CameraMovement(){
       window.removeEventListener("wheel", onWheel);
     }
   }, [camera]);
-
-  useEffect(() => {
-    const webgl2 = getSceneWebglContext();
-    const canvas = getSceneCanvas();
-    const observer = new ResizeObserver((entries) => {
-      const dpr = window.devicePixelRatio || 1;
-      const { width, height } = entries[0].contentRect;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      webgl2.viewport(0, 0, canvas.width, canvas.height);
-      dispatch(updateAspect({ aspect: width / height }));
-    });
-    observer.observe(canvas);
-    return () => {
-      observer.disconnect();
-    }
-  }, []);
-
   return <></>
 }

@@ -1,7 +1,7 @@
 import { useAppSelector } from "../../../../global-state/hooks";
 import { CameraMovement } from "./CameraMovement";
 import { Gizmo } from "./Gizmo";
-import { SceneRenderer } from "./SceneRenderer";
+import { SceneWindow } from "./SceneWindow";
 // import { TestRenderer } from "./test/test";
 
 export function SceneTab(){
@@ -9,7 +9,7 @@ export function SceneTab(){
 
     return (
         projectPaths && <>
-            <SceneRenderer />
+            <SceneWindow />
             <CameraMovement />
             <Gizmo />
         </>

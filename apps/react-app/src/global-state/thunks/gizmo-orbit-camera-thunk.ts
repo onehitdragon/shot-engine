@@ -55,5 +55,5 @@ function createViewMatrix(camera: GizmoOrbitCameraState){
   return [camWorldPos, forward, viewMat4] as const;
 }
 function createClipMatrix(camera: GizmoOrbitCameraState){
-  return Mat4.Perspective(new Mat4(), camera.fov, camera.aspect, camera.near, camera.far);
+  return Mat4.PerspectiveZO(new Mat4(), camera.fov, camera.aspect, camera.near, camera.far);
 }

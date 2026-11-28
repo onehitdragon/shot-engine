@@ -31,6 +31,19 @@ const createWindow = () => {
   mainWindow.webContents.openDevTools();
 };
 
+// RenderDoc Debug
+if(process.env.RENDERDOC){
+  console.log("enable RenderDoc debug");
+  app.commandLine.appendSwitch('no-sandbox');
+  app.commandLine.appendSwitch('disable-direct-composition');
+  app.commandLine.appendSwitch('disable-gpu-sandbox');
+  app.commandLine.appendSwitch('gpu-startup-dialog');
+  app.commandLine.appendSwitch(
+    'enable-dawn-features',
+    'enable_renderdoc_process_injection'
+  );
+}
+
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.

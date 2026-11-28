@@ -2,21 +2,20 @@ include "../engine.fbs";
 
 namespace FBSAsset;
 
-table GLTypeAndNormalized{
-  type: int;
-  normalized: bool;
+table PrimitiveAttributeInfo{
+  type: string;
   item_size: int;
   count: int;
 }
 
 table PrimitiveAttribute{
   interleave_array: [uint8];
-  position: GLTypeAndNormalized;
-  normal: GLTypeAndNormalized;
-  uv: GLTypeAndNormalized;
-  tangent: GLTypeAndNormalized;
-  joint: GLTypeAndNormalized;
-  weight: GLTypeAndNormalized;
+  position: PrimitiveAttributeInfo;
+  normal: PrimitiveAttributeInfo;
+  uv: PrimitiveAttributeInfo;
+  tangent: PrimitiveAttributeInfo;
+  joint: PrimitiveAttributeInfo;
+  weight: PrimitiveAttributeInfo;
 }
 
 table AABB{
@@ -27,9 +26,9 @@ table AABB{
 table Primitive{
   attribute: PrimitiveAttribute;
   indices: [ubyte];
-  index_type: int;
+  index_type: string;
   index_count: int;
-  draw_mode: int;
+  draw_mode: string;
   aabb: AABB;
 }
 

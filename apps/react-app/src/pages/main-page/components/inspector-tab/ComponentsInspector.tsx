@@ -68,6 +68,7 @@ function TransformSection(props: { transform: Transform }){
                 <ThreeValueRow
                     label="Rotation"
                     value={Vec3ToObject(transform.editor.euler)}
+                    moveStep={0.5}
                     onChange={(value) => {
                         const q = new Quat();
                         Quat.FromEuler(q, value.x, value.y, value.z, "yxz");

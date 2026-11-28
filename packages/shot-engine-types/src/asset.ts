@@ -9,11 +9,10 @@ export type ImageAsset = {
     ktx2: Uint8Array,
     hasAlpha: boolean, // for transcoder
 }
-export type GLTypeAndNormalized = {
-    type: number, // WebGL enum value
-    normalized: boolean,
-    itemSize: number, // in byte
-    count: number,
+export type PrimitiveAttributeInfo = {
+    type: GPUVertexFormat,
+    itemSize: number,
+    count: number
 }
 export type MeshAsset = {
     primitives: {
@@ -21,30 +20,27 @@ export type MeshAsset = {
             // vertex(3) 12 bytes, normal(3) 12 bytes, uv(2) 8 bytes, tangent(4) 16 bytes
             // joint(4 uint) 4 bytes, weight(4) 16 bytes,
             interleaveArray: Uint8Array, // raw buffer
-            position: GLTypeAndNormalized,
-            normal: GLTypeAndNormalized,
-            uv: GLTypeAndNormalized,
-            tangent: GLTypeAndNormalized,
-            joint: GLTypeAndNormalized,
-            weight: GLTypeAndNormalized,
+            position: PrimitiveAttributeInfo,
+            normal: PrimitiveAttributeInfo,
+            uv: PrimitiveAttributeInfo,
+            tangent: PrimitiveAttributeInfo,
+            joint: PrimitiveAttributeInfo,
+            weight: PrimitiveAttributeInfo,
         },
         indices: Uint8Array, // raw buffer
-        indexType: number, // WebGL enum value
+        indexType: "uint16" | "uint32",
         indexCount: number,
-        drawMode: number, // WebGL enum value
+        drawMode: GPUPrimitiveTopology,
         aabb: AABB
     }[],
     invBindPoseMatrices: Float32Array // only valid for skined mesh
 }
 export class MeshAssetHelper{
-    public static getIndicesTypedArray(indices: Uint8Array, indexType: number){
-        if(indexType === 5121){
-            return indices;
-        }
-        else if(indexType === 5123){
+    public static getIndicesTypedArray(indices: Uint8Array, indexType: "uint16" | "uint32"){
+        if(indexType === "uint16"){
             return new Uint16Array(indices.buffer);
         }
-        else if(indexType === 5125){
+        else if(indexType === "uint32"){
             return new Uint32Array(indices.buffer);
         }
         return indices;

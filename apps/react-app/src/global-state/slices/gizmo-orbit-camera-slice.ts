@@ -15,7 +15,7 @@ interface InitState{
 }
 const initialState:InitState = {
   camera: {
-    fov: 45 * Math.PI / 180, // radian
+    fov: 60 * Math.PI / 180, // radian
     aspect: 0,
     near: 0.1,
     far: 1000,
