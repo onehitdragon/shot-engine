@@ -18,7 +18,7 @@ const initialState:InitState = {
     fov: 60 * Math.PI / 180, // radian
     aspect: 0,
     near: 0.1,
-    far: 1000,
+    far: 200,
     sphereCoordinate: { r: 5, theta: 0, phi: 0 },
     origin: Vec3.FromValues(0, 0, 0)
   },

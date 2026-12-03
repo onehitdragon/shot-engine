@@ -17,6 +17,10 @@ export class WebGPUHelper{
     if(!device) throw "browser dont support webgpu";
     this._device = device;
   }
+  public static uniformAlign(){
+    const device = WebGPUHelper.getInstance().device;
+    return device.limits.minUniformBufferOffsetAlignment;
+  }
   public static createBuffer(view: ArrayBufferView, usage: GPUBufferUsageFlags, label?: string){
     const rawData = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
     const device = WebGPUHelper.getInstance().device;

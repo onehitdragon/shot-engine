@@ -248,7 +248,7 @@ function BaseLightEditor(props: { baseLight: Light }){
                             update();
                         }}
                     />
-                    <Selection
+                    {/* <Selection
                         label="Map size"
                         value={shadow.mapSize}
                         options={[
@@ -260,7 +260,7 @@ function BaseLightEditor(props: { baseLight: Light }){
                             baseLightClone.shadow.mapSize = value;
                             update();
                         }}
-                    />
+                    /> */}
                     <Selection
                         label="Soft shadow"
                         value={shadow.softShadow}

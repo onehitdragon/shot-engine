@@ -29,11 +29,11 @@ export function createPointLightComponent(){
         lightType: "PointLight",
         color: Vec3.FromValues(1, 1, 1),
         intensity: 100,
-        radius: 10,
+        radius: 100,
         shadow: {
             enable: false,
-            bias: 0.005,
-            normalBias: 0.05,
+            bias: 0.0005,
+            normalBias: 0.005,
             mapSize: 1024,
             softShadow: "hard"
         }
@@ -46,11 +46,11 @@ export function createDirectionalLightComponent(){
         type: "Light",
         lightType: "DirectionalLight",
         color: Vec3.FromValues(1, 1, 1),
-        intensity: 10,
+        intensity: 1,
         shadow: {
             enable: false,
-            bias: 0.005,
-            normalBias: 0.05,
+            bias: 0.0005,
+            normalBias: 0.005,
             mapSize: 1024,
             softShadow: "hard"
         }
@@ -64,13 +64,13 @@ export function createSpotLightComponent(){
         lightType: "SpotLight",
         color: Vec3.FromValues(1, 1, 1),
         intensity: 100,
-        radius: 10,
-        innerAngle: 30,
-        outerAngle: 45,
+        radius: 100,
+        innerAngle: 15,
+        outerAngle: 35,
         shadow: {
             enable: false,
-            bias: 0.005,
-            normalBias: 0.05,
+            bias: 0.0005,
+            normalBias: 0.005,
             mapSize: 1024,
             softShadow: "hard"
         }

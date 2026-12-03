@@ -1,6 +1,6 @@
 import { ComponentHelper, type MaterialAsset, type MeshAsset, type MeshRenderer, type SkinnedMeshRenderer } from "@shot-engine/types";
 import { GizmoOrbitCameraInfo } from "../../../../global-state/thunks/gizmo-orbit-camera-thunk";
-import { Mat4, Vec3 } from "@shot-engine/math";
+import { Mat3, Mat4, Vec3 } from "@shot-engine/math";
 import { WebGPUMesh } from "../../helpers/resource-manager-helper/WebGPUMesh";
 import { WebGPUMaterial } from "../../helpers/resource-manager-helper/WebGPUMaterial";
 import { LightInfo } from "../../helpers/asset-cache/LightInfo";
@@ -11,10 +11,12 @@ import { WebGPURenderer } from "../../helpers/resource-manager-helper/WebGPURend
 
 export type RenderCameraData = {
   vpMat4: Mat4,
+  viewMat4: Mat4,
   positon: Vec3
 }
 export type RenderInstanceData = {
-  modelMat4: Mat4
+  modelMat4: Mat4,
+  normalMat3: Mat3
 }
 export type RenderNodeData = {
   node: NodeState,
@@ -26,6 +28,7 @@ export type RenderNodeData = {
   distanceToCam: number,
   transforms: {
     modelMat4: Mat4,
+    normalMat3: Mat3
   },
   gpuResource: {
     webGpuMesh: WebGPUMesh,
@@ -61,6 +64,7 @@ export class SceneRenderer{
   private constructor(){
     this._renderCameraData = {
       vpMat4: new Mat4(),
+      viewMat4: new Mat4(),
       positon: new Vec3()
     }
     this._renderInstanceDatas = [];
@@ -87,6 +91,7 @@ export class SceneRenderer{
   private prepareRenderCameraData(){
     this._renderCameraData = {
       vpMat4: GizmoOrbitCameraInfo.getInstance().vpMat4,
+      viewMat4: GizmoOrbitCameraInfo.getInstance().viewMat4,
       positon: GizmoOrbitCameraInfo.getInstance().worldPos,
     }
   }
@@ -129,6 +134,7 @@ export class SceneRenderer{
         // parepe transform data
       const modelMat4 = NodesInfo.getInstance().nodeInfos.get(node.id)?.worldMatrix;
       if(!modelMat4) continue;
+      const normalMat3 = Mat3.NormalFromMat4(new Mat3(), modelMat4);
 
       // create joint matrices
       let jointMatrices = new Float32Array();
@@ -176,6 +182,7 @@ export class SceneRenderer{
           distanceToCam,
           transforms: {
             modelMat4,
+            normalMat3
           },
           gpuResource: {
             webGpuMesh,
@@ -256,7 +263,10 @@ export class SceneRenderer{
     for(const batch of opaqueBatchMap.values()){
       this._opaquePass.batchs.push(batch);
       for(const { transforms } of batch.renderNodeDatas){
-        this._renderInstanceDatas.push({ modelMat4: transforms.modelMat4 });
+        this._renderInstanceDatas.push({
+          modelMat4: transforms.modelMat4,
+          normalMat3: transforms.normalMat3,
+        });
       }
     }
     resetId();
@@ -280,34 +290,36 @@ export class SceneRenderer{
         const prevBatch = this._transPass.batchs[this._transPass.batchs.length - 1];
         prevBatch.renderNodeDatas.push(renderNodeData);
       }
-      this._renderInstanceDatas.push({ modelMat4: transforms.modelMat4 });
+      this._renderInstanceDatas.push({
+        modelMat4: transforms.modelMat4,
+        normalMat3: transforms.normalMat3,
+      });
     }
     resetId();
 
     // end
   }
-  // private prepareLights(nodes: NodeState[]){
-  //     LightInfo.getInstance().reset();
-  //     LightInfo.getInstance().opaqueNodes = this._opaqueNodes;
-  //     for(const node of nodes){
-  //         const transform = ComponentHelper.FindComponentByType(node.components, "Transform");
-  //         if(!transform) continue;
-  //         const light = ComponentHelper.FindComponentByType(node.components, "Light");
-  //         if(!light) continue;
-  //         const worldPos = NodesInfo.getInstance().getWorldPos(node.id);
-  //         if(!worldPos) continue;
-  //         const worldForward = NodesInfo.getInstance().getWorldAxis(node.id, "z");
-  //         if(!worldForward) continue;
-  //         LightInfo.getInstance().addLight(light, worldPos, worldForward);
-  //     }
-  // }
+  private prepareLights(nodes: NodeState[]){
+    LightInfo.getInstance().reset();
+    for(const node of nodes){
+      const transform = ComponentHelper.FindComponentByType(node.components, "Transform");
+      if(!transform) continue;
+      const light = ComponentHelper.FindComponentByType(node.components, "Light");
+      if(!light) continue;
+      const worldPos = NodesInfo.getInstance().getWorldPos(node.id);
+      if(!worldPos) continue;
+      const worldForward = NodesInfo.getInstance().getWorldAxis(node.id, "z");
+      if(!worldForward) continue;
+      LightInfo.getInstance().addLight(light, worldPos, worldForward);
+    }
+  }
   public renderNodes(nodes: NodeState[]){
     // prepare
     this.prepareReset();
     this.prepareRenderCameraData();
     this.prepareRenderNodes(nodes);
     this.prepareBatch();
-    // this.prepareLights(nodes);
+    this.prepareLights(nodes);
     this.other();
 
     // render
@@ -315,6 +327,9 @@ export class SceneRenderer{
     const { commandEncoder, endRender } = webGPURenderer.startRender();
     webGPURenderer.writeCamera(this._renderCameraData);
     webGPURenderer.writeIntances(this._renderInstanceDatas);
+    webGPURenderer.writeLight();
+    webGPURenderer.csmShadowPass(this._opaquePass, commandEncoder);
+    webGPURenderer.spotShadowPass(this._opaquePass, commandEncoder);
     webGPURenderer.opaqueTransPass(this._opaquePass, this._transPass, commandEncoder);
     endRender();
   }
@@ -342,12 +357,6 @@ export class SceneRenderer{
       transPass
     };
   }
-  // createMVPMatrix(modelMat4: Mat4){
-  //   return Mat4.Multiply(new Mat4(), GizmoOrbitCameraInfo.getInstance().vpMat4, modelMat4); // P * V * M
-  // }
-  // createNormalMatrix(modelMat4: Mat4){
-  //   return Mat3.NormalFromMat4(new Mat3(), modelMat4);
-  // }
 }
 export class GlobalSceneNodeRenderer{
   private static _instance: GlobalSceneNodeRenderer;

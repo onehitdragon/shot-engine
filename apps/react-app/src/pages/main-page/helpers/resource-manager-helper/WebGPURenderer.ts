@@ -3,6 +3,9 @@ import { getSceneCanvas } from "./CanvasHelper";
 import { WebGPUSceneFrameData } from "./WebGPUSceneFrameData";
 import { WebGPUSceneRenderPipeline } from "./WebGPUSceneRenderPipeline";
 import type { RenderCameraData, RenderInstanceData, RenderPassData } from "../../components/scene-tab/SceneRenderer";
+import { LightInfo } from "../asset-cache/LightInfo";
+import { WebGPUCSM } from "./WebGPUCSM";
+import { WebGPUSpotLight } from "./WebGPUSpotLight";
 
 export class WebGPURenderer{
   private static _instance: WebGPURenderer;
@@ -44,8 +47,8 @@ export class WebGPURenderer{
       canvas,
       canvasContext: context,
       presentationFormat,
-      depthFormat: "depth24plus",
-      sampleCount: 4 // 1 or 4
+      depthFormat: "depth32float",
+      sampleCount: 1 // 1 or 4
     }
 
     // init frame data
@@ -123,11 +126,102 @@ export class WebGPURenderer{
     };
   }
   public writeCamera(renderCameraData: RenderCameraData){
-    const { vpMat4, positon } = renderCameraData;
-    this._sceneFrameData.writeCamera(vpMat4, positon);
+    const { vpMat4, viewMat4, positon } = renderCameraData;
+    this._sceneFrameData.writeCamera(vpMat4, viewMat4, positon);
   }
   public writeIntances(renderInstanceDatas: RenderInstanceData[]){
     this._sceneFrameData.writeInstance(renderInstanceDatas);
+  }
+  public writeLight(){
+    this._sceneFrameData.writeLight();
+  }
+  public csmShadowPass(
+    opaqueRenderPassData: RenderPassData,
+    commandEncoder: GPUCommandEncoder
+  ){
+    const { directionalLight } = LightInfo.getInstance();
+    if(!directionalLight || !directionalLight.light.shadow.enable) return;
+
+    const { cascadeSetting, cascadeFrameData } = LightInfo.getInstance();
+    const { nCas } = cascadeSetting;
+    const { cascadeVPs } = cascadeFrameData;
+    const gpuCSM = WebGPUCSM.getInstance();
+    const { textureViews, bindGroup, renderPipeline } = gpuCSM.webGpuResource;
+    gpuCSM.writeVPMatrices(cascadeVPs);
+
+    for(let i = 0; i < nCas; i++){
+      // create render pass
+      const renderPass = commandEncoder.beginRenderPass({
+        label: `csm-shadow-render-pass-${i}`,
+        colorAttachments: [],
+        depthStencilAttachment: {
+          view: textureViews[i],
+          depthLoadOp: "clear",
+          depthStoreOp: "store",
+          depthClearValue: 1
+        }
+      });
+      renderPass.setPipeline(renderPipeline);
+      renderPass.setBindGroup(0, this._sceneFrameData.instanceBindGroup);
+      renderPass.setBindGroup(1, bindGroup, [i * WebGPUHelper.uniformAlign()]);
+
+      // batch loop
+      const { batchs } = opaqueRenderPassData;
+      let firstInstance = 0;
+      for(const batch of batchs){
+        const { gpuResource, primitive, renderNodeDatas } = batch;
+        const { webGpuMesh } = gpuResource;
+        renderPass.setVertexBuffer(0, webGpuMesh.meshBuffers.vertexBuffer);
+        renderPass.setIndexBuffer(webGpuMesh.meshBuffers.indexBuffer, primitive.indexType);
+        renderPass.drawIndexed(primitive.indexCount, renderNodeDatas.length, 0, 0, firstInstance);
+        firstInstance += renderNodeDatas.length;
+      }
+
+      // end render pass
+      renderPass.end();
+    }
+  }
+  public spotShadowPass(
+    opaqueRenderPassData: RenderPassData,
+    commandEncoder: GPUCommandEncoder
+  ){
+    const { spotLights, spotFrameData } = LightInfo.getInstance();
+    const { spotVPs } = spotFrameData;
+    const gpuSpotLight = WebGPUSpotLight.getInstance();
+    const { textureViews, renderPipeline, bindGroup } = gpuSpotLight.webGpuResource;
+    gpuSpotLight.writeVPMatrices(spotVPs);
+
+    for(let i = 0; i < spotLights.length; i++){
+      // create render pass
+      const renderPass = commandEncoder.beginRenderPass({
+        label: `spot-shadow-render-pass-${i}`,
+        colorAttachments: [],
+        depthStencilAttachment: {
+          view: textureViews[i],
+          depthLoadOp: "clear",
+          depthStoreOp: "store",
+          depthClearValue: 1
+        }
+      });
+      renderPass.setPipeline(renderPipeline);
+      renderPass.setBindGroup(0, this._sceneFrameData.instanceBindGroup);
+      renderPass.setBindGroup(1, bindGroup, [i * WebGPUHelper.uniformAlign()]);
+
+      // batch loop
+      const { batchs } = opaqueRenderPassData;
+      let firstInstance = 0;
+      for(const batch of batchs){
+        const { gpuResource, primitive, renderNodeDatas } = batch;
+        const { webGpuMesh } = gpuResource;
+        renderPass.setVertexBuffer(0, webGpuMesh.meshBuffers.vertexBuffer);
+        renderPass.setIndexBuffer(webGpuMesh.meshBuffers.indexBuffer, primitive.indexType);
+        renderPass.drawIndexed(primitive.indexCount, renderNodeDatas.length, 0, 0, firstInstance);
+        firstInstance += renderNodeDatas.length;
+      }
+
+      // end render pass
+      renderPass.end();
+    }
   }
   public opaqueTransPass(
     opaqueRenderPassData: RenderPassData,
