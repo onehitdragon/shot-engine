@@ -3,7 +3,6 @@ import { useAppDispatch, useAppSelector } from "../../../../global-state/hooks";
 import { selectNodeRecord, selectNodes, type NodeState } from "../../../../global-state/slices/go-tree-slice";
 import { type Component, type MaterialAsset } from "@shot-engine/types";
 import { AssetCache } from "../../helpers/asset-cache/asset-cache";
-import { SkyBoxInfo } from "../../helpers/asset-cache/SkyBoxInfo";
 import { selectGizmoNodes } from "../../../../global-state/slices/gizmo-go-tree-slice";
 import { GizmoControl } from "./GizmoControl";
 import { WebGPURenderer } from "../../helpers/resource-manager-helper/WebGPURenderer";
@@ -44,14 +43,12 @@ export function SceneWindow(){
             const signal1 = controller1.signal;
             const signal2 = controller2.signal;
 
-            const { componentArrs } = await prepareAsset(nodes, signal1);
+            await prepareAsset(nodes, signal1);
             if(signal1.aborted) return;
             await prepareAsset(gizmoNodes, signal2);
             if(signal2.aborted) return;
             
             AssetCache.getInstance().deleteUnused();
-
-            // prepareSkyBox(componentArrs);
             setPrepareAssetCount(state => state + 1);
         }
         handler();
@@ -144,17 +141,4 @@ async function prepareAsset(nodes: NodeState[], signal: AbortSignal){
     return {
         componentArrs
     };
-}
-function prepareSkyBox(componentArrs: Component[][]){
-    SkyBoxInfo.getInstance().reset();
-    for(const componentArr of componentArrs){
-        for(const component of componentArr){
-            if(component.type === "SkyBox"){
-                if(SkyBoxInfo.getInstance().uniqueSkyBox){
-                    console.warn("scene contains more than 1 skybox");
-                }
-                SkyBoxInfo.getInstance().setSkyBox(component);
-            }
-        }
-    }
 }

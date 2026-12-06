@@ -6,6 +6,9 @@ import type { RenderCameraData, RenderInstanceData, RenderPassData } from "../..
 import { LightInfo } from "../asset-cache/LightInfo";
 import { WebGPUCSM } from "./WebGPUCSM";
 import { WebGPUSpotLight } from "./WebGPUSpotLight";
+import { SkyBoxInfo } from "../asset-cache/SkyBoxInfo";
+import { WebGPUSkybox } from "./WebGPUSkybox";
+import { AssetCache } from "../asset-cache/asset-cache";
 
 export class WebGPURenderer{
   private static _instance: WebGPURenderer;
@@ -126,8 +129,8 @@ export class WebGPURenderer{
     };
   }
   public writeCamera(renderCameraData: RenderCameraData){
-    const { vpMat4, viewMat4, positon } = renderCameraData;
-    this._sceneFrameData.writeCamera(vpMat4, viewMat4, positon);
+    const { vpMat4, projMat4, viewMat4, positon } = renderCameraData;
+    this._sceneFrameData.writeCamera(vpMat4, projMat4, viewMat4, positon);
   }
   public writeIntances(renderInstanceDatas: RenderInstanceData[]){
     this._sceneFrameData.writeInstance(renderInstanceDatas);
@@ -223,7 +226,7 @@ export class WebGPURenderer{
       renderPass.end();
     }
   }
-  public opaqueTransPass(
+  public scenePass(
     opaqueRenderPassData: RenderPassData,
     transRenderPassData: RenderPassData,
     commandEncoder: GPUCommandEncoder
@@ -250,7 +253,7 @@ export class WebGPURenderer{
     // bind scene frame data
     renderPass.setBindGroup(0, this._sceneFrameData.bindGroup);
 
-    // batch loop
+    // render opaque & transparent object
     let firstInstance = 0;
     const batchLooper = (renderPassData: RenderPassData) => {
       const { batchs } = renderPassData;
@@ -269,8 +272,29 @@ export class WebGPURenderer{
     batchLooper(opaqueRenderPassData);
     batchLooper(transRenderPassData);
 
+    // render others
+    this.renderSkybox(renderPass);
+
     // end render pass
     renderPass.end();
+  }
+  private renderSkybox(renderPass: GPURenderPassEncoder){
+    const { uniqueSkyBox } = SkyBoxInfo.getInstance();
+    if(!uniqueSkyBox) return;
+
+    const { hdrRef } = uniqueSkyBox;
+    const webGpuSkyBoxTextures = AssetCache.getInstance().getWebGpuSkyBoxTextures(hdrRef);
+    if(!webGpuSkyBoxTextures) return;
+    const { skyBoxBindGroup } = webGpuSkyBoxTextures.webGpuResource;
+
+    const gpuSkybox = WebGPUSkybox.getInstance();
+    const { renderPipeline, vertexBuffer, indexBuffer, indexCount, indexType } = gpuSkybox.webGpuResource;
+    renderPass.setPipeline(renderPipeline);
+    renderPass.setBindGroup(0, this._sceneFrameData.cameraBindGroup);
+    renderPass.setBindGroup(1, skyBoxBindGroup);
+    renderPass.setVertexBuffer(0, vertexBuffer);
+    renderPass.setIndexBuffer(indexBuffer, indexType);
+    renderPass.drawIndexed(indexCount, 1, 0, 0, 0);
   }
   public getReport(){
     const renderPipelineCount = this._sceneRenderPipeline.getRenderPipelineCount();

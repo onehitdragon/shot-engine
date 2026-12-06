@@ -65,7 +65,7 @@ function AssetImage(props: { inspector: ImageAssetInspector }){
 
     return (
         <>
-            <RawImage imageAsset={imageAsset}/>
+            <RawImage ktx2={imageAsset.ktx2}/>
             <Selection
                 label="Image type"
                 value={imageProperty.imageType}

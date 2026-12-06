@@ -13,7 +13,9 @@ export class WebGPUHelper{
   public async init(){
     // get device
     const adapter = await navigator.gpu.requestAdapter();
-    const device = await adapter?.requestDevice();
+    const device = await adapter?.requestDevice({
+      requiredFeatures: ["texture-compression-bc"]
+    });
     if(!device) throw "browser dont support webgpu";
     this._device = device;
   }

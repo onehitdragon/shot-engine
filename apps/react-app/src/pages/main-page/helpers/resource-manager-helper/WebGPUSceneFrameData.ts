@@ -20,6 +20,8 @@ export class WebGPUSceneFrameData{
   }
   private static _instanceBindGroupLayout?: GPUBindGroupLayout;
   private _instanceBindGroup: GPUBindGroup;
+  private static _cameraBindGroupLayout?: GPUBindGroupLayout;
+  private _cameraBindGroup: GPUBindGroup;
   private static _bindGroupLayout?: GPUBindGroupLayout;
   private _bindGroup: GPUBindGroup;
   public static get instanceGroupLayout(){
@@ -30,6 +32,15 @@ export class WebGPUSceneFrameData{
   }
   public get instanceBindGroup(){
     return this._instanceBindGroup;
+  }
+  public static get cameraGroupLayout(){
+    if(!WebGPUSceneFrameData._cameraBindGroupLayout){
+      WebGPUSceneFrameData._cameraBindGroupLayout = WebGPUSceneFrameData.createCameraBindGroupLayout();
+    }
+    return WebGPUSceneFrameData._cameraBindGroupLayout;
+  }
+  public get cameraBindGroup(){
+    return this._cameraBindGroup;
   }
   public static get bindGroupLayout(){
     if(!WebGPUSceneFrameData._bindGroupLayout){
@@ -42,9 +53,9 @@ export class WebGPUSceneFrameData{
   }
   constructor(name?: string){
     this._camera = {
-      array: new Float32Array(16 + 16 + 4), // vp mat4, view mat4, position vec3
+      array: new Float32Array(16 + 16 + 16 + 4), // vp mat4, proj mat4, view mat4, position vec3
       buffer: WebGPUHelper.createBufferWithSize(
-        64 + 64 + 16,
+        64 + 64 + 64 + 16,
         GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         `${name}-camera-buffer`
       )
@@ -70,6 +81,7 @@ export class WebGPUSceneFrameData{
       )
     };
     this._instanceBindGroup = this.createInstanceBindGroup();
+    this._cameraBindGroup = this.createCameraBindGroup();
     this._bindGroup = this.createBindGroup();
   }
   private static createInstanceBindGroupLayout(){
@@ -95,6 +107,34 @@ export class WebGPUSceneFrameData{
           binding: 0, // instance
           resource: {
             buffer: this._instance.buffer
+          }
+        },
+      ]
+    });
+  }
+  private static createCameraBindGroupLayout(){
+    const device = WebGPUHelper.getInstance().device;
+    return device.createBindGroupLayout({
+      entries: [
+        {
+          binding: 0, // camera
+          visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+          buffer: {
+            type: "uniform"
+          }
+        },
+      ]
+    });
+  }
+  private createCameraBindGroup(){
+    const device = WebGPUHelper.getInstance().device;
+    return device.createBindGroup({
+      layout: WebGPUSceneFrameData.cameraGroupLayout,
+      entries: [
+        {
+          binding: 0, // camera
+          resource: {
+            buffer: this._camera.buffer
           }
         },
       ]
@@ -202,11 +242,12 @@ export class WebGPUSceneFrameData{
       ]
     });
   }
-  public writeCamera(vpMat4: Mat4, viewMat4: Mat4, position: Vec3){
+  public writeCamera(vpMat4: Mat4, projMat4: Mat4, viewMat4: Mat4, position: Vec3){
     const { array, buffer } = this._camera;
     array.set(vpMat4.values, 0);
-    array.set(viewMat4.values, 16);
-    array.set(position.values, 32);
+    array.set(projMat4.values, 16);
+    array.set(viewMat4.values, 32);
+    array.set(position.values, 48);
     const device = WebGPUHelper.getInstance().device;
     device.queue.writeBuffer(buffer, 0, array);
   }

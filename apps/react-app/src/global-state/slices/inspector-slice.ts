@@ -38,7 +38,7 @@ export type SceneAssetInspector = {
 export type HdrAssetInspector = {
     type: "hdr",
     assetInfo: AssetManager.AssetInfo,
-    hdrAsset?: HdrAsset
+    hdrAsset: HdrAsset
 }
 export type ProjectSettingAssetInspector = {
     type: "setting",

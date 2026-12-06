@@ -15,30 +15,30 @@ export class WebglTexture{
         gl: WebGL2RenderingContext, imageAsset: ImageAsset, property: AssetProperty.Image
     ){
         const instance = new WebglTexture(gl);
-        const webglTexture = instance._webglTexture;
-        const { webglFormat, stringFormat } = WebglTexture.compressedTextureFormat(gl, imageAsset, property);
+        // const webglTexture = instance._webglTexture;
+        // const { webglFormat, stringFormat } = WebglTexture.compressedTextureFormat(gl, imageAsset, property);
 
-        const { ktx2 } = imageAsset;
-        const ktxTranscoder = KTXTranscoder.getInstance();
-        await ktxTranscoder.init();
-        const transcodeInfos = await ktxTranscoder.transcode(ktx2, stringFormat);
+        // const { ktx2 } = imageAsset;
+        // const ktxTranscoder = KTXTranscoder.getInstance();
+        // await ktxTranscoder.init();
+        // const transcodeInfos = await ktxTranscoder.transcode(ktx2, stringFormat);
         
-        // upload to gpu
-        gl.bindTexture(gl.TEXTURE_2D, webglTexture);
-        for(const { info, compressed } of transcodeInfos){
-            const { origWidth: width, origHeight: height, levelIndex } = info;
-            gl.compressedTexImage2D(
-                gl.TEXTURE_2D, levelIndex, webglFormat, width, height, 0, compressed
-            );
-        }
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, transcodeInfos.length - 1);
+        // // upload to gpu
+        // gl.bindTexture(gl.TEXTURE_2D, webglTexture);
+        // for(const { info, compressed } of transcodeInfos){
+        //     const { origWidth: width, origHeight: height, levelIndex } = info;
+        //     gl.compressedTexImage2D(
+        //         gl.TEXTURE_2D, levelIndex, webglFormat, width, height, 0, compressed
+        //     );
+        // }
+        // gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+        // gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, transcodeInfos.length - 1);
         
-        // other
-        const { wrapModeS, wrapModeT, filterMode, generateMipmaps } = property;
-        instance.setWrapMode(wrapModeS, wrapModeT);
-        instance.setFilterMode(generateMipmaps, filterMode);
-        gl.bindTexture(gl.TEXTURE_2D, null);
+        // // other
+        // const { wrapModeS, wrapModeT, filterMode, generateMipmaps } = property;
+        // instance.setWrapMode(wrapModeS, wrapModeT);
+        // instance.setFilterMode(generateMipmaps, filterMode);
+        // gl.bindTexture(gl.TEXTURE_2D, null);
         return instance;
     }
     public static compressedTextureFormat(

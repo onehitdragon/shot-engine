@@ -86,13 +86,15 @@ export type HdrCube = {
     back: HdrImage,
 }
 export type HdrAsset = {
-    enviromentMap: HdrCube,
-    irradianceMap: HdrCube,
-    prefilterMap: {
-        mipMapCount: number,
-        mipMaps: HdrCube[]
-    },
-    brdfLUT: HdrImage
+    hdrKtx2: Uint8Array,
+    enviromentMapKtx2: Uint8Array,
+
+    // irradianceMap: HdrCube,
+    // prefilterMap: {
+    //     mipMapCount: number,
+    //     mipMaps: HdrCube[]
+    // },
+    // brdfLUT: HdrImage
 }
 export type SceneSetting = {
     mainRef?: string,
@@ -188,7 +190,10 @@ export namespace AssetProperty{
     }
 
     export type Hdr = {
-        type: "hdr"
+        type: "hdr",
+        sRGB: boolean,
+        flipY: boolean,
+        generateMipmaps: boolean,
     }
 
     export type Setting = {

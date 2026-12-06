@@ -43,7 +43,6 @@ export type ApiType = {
         saveProjectSettingAssetBinary: (projectSettingAsset: ProjectSettingAsset, filePath: string) => Promise<void>,
         saveMaterialAssetBinary: (materialAsset: MaterialAsset, filePath: string) => Promise<void>,
         getFilePathFromAssetId: (uuid: string) => Promise<string | undefined>,
-        addBakedHdrAsset: (uuid: string, hdrAsset: HdrAsset) => Promise<void>,
         bakeFontAsset: (uuid: string, fontAssetBakeSetting: FontAssetBakeSetting) => Promise<void>,
         importFile: (importPath: string, destFolder: string) => Promise<void>,
         pack: (projectSettingAssetUuid: string) => Promise<void>,

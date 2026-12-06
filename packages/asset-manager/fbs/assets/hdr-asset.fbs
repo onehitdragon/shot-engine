@@ -23,7 +23,9 @@ table PrefilterMap{
 }
 
 table HdrAsset{
-  enviromentMap: HdrCube;
+  hdrKtx2: [ubyte];
+  enviromentMapKtx2: [ubyte];
+
   irradianceMap: HdrCube;
   prefilterMap: PrefilterMap;
   brdfLUT: HdrImage;

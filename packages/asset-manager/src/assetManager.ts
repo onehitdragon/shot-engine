@@ -12,6 +12,7 @@ import { readFontAsset, readHdrAsset, readImageAsset, readMaterialAsset, readMes
 import { createDefaultConeAssetMesh, createDefaultCubeAssetMesh, createDefaultCylinderAssetMesh, createDefaultSimpleMaterialAsset, createDefaultSphereAssetMesh } from './createDefaultAssetMesh.js';
 import * as assetBakers from './assetBakers.js';
 import { createKTXImageAsset } from './helpers/create-ktx-image-asset.js';
+import { createKTXHdrAsset } from './helpers/create-ktx-hdr-asset.js';
 
 let configed = false;
 let ASSET_DIR = "";
@@ -165,11 +166,6 @@ export function query(){
         const fullPath = path.join(ASSET_DIR, fileRow.path);
         return fullPath;
     }
-    function addBakedHdrAsset(uuid: string, hdrAsset: ShotEngineType.HdrAsset){
-        const assetRow = assetsQuery.getByFileId.get(uuid);
-        if(!assetRow || assetRow.type !== "hdr") return;
-        genHdrAsset(assetRow, hdrAsset);
-    }
     async function bakeFontAsset(uuid: string, fontAssetBakeSetting: ShotEngineType.FontAssetBakeSetting){
         const assetRow = assetsQuery.getByFileId.get(uuid);
         if(!assetRow || assetRow.type !== "font") throw "bad asset";
@@ -187,7 +183,6 @@ export function query(){
         getAssetFromUuid,
         updateAssetPropertyByUuid,
         getFilePathFromAssetId,
-        addBakedHdrAsset,
         bakeFontAsset
     }
 }
@@ -683,8 +678,8 @@ async function genAssetWithFile(fileRow: FileRow, assetRow: AssetRow, type: Asse
         genAssetFromFile(fileRow, assetRow);
     }
     else if(type === "hdr"){
-        // ignore
-        // only create assetRow not gen asset file
+        const hdrAsset = await createKTXHdrAsset(fullPath, JSON.parse(assetRow.property));
+        genHdrAsset(assetRow, hdrAsset);
     }
     else if(type === "setting"){
         genAssetFromFile(fileRow, assetRow);

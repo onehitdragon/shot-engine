@@ -8,9 +8,11 @@ import { NodesInfo } from "../../../../global-state/thunks/go-tree-thunks";
 import { type NodeState } from "../../../../global-state/slices/go-tree-slice";
 import { AssetCache } from "../../helpers/asset-cache/asset-cache";
 import { WebGPURenderer } from "../../helpers/resource-manager-helper/WebGPURenderer";
+import { SkyBoxInfo } from "../../helpers/asset-cache/SkyBoxInfo";
 
 export type RenderCameraData = {
   vpMat4: Mat4,
+  projMat4: Mat4,
   viewMat4: Mat4,
   positon: Vec3
 }
@@ -64,6 +66,7 @@ export class SceneRenderer{
   private constructor(){
     this._renderCameraData = {
       vpMat4: new Mat4(),
+      projMat4: new Mat4(),
       viewMat4: new Mat4(),
       positon: new Vec3()
     }
@@ -91,6 +94,7 @@ export class SceneRenderer{
   private prepareRenderCameraData(){
     this._renderCameraData = {
       vpMat4: GizmoOrbitCameraInfo.getInstance().vpMat4,
+      projMat4: GizmoOrbitCameraInfo.getInstance().clipMat4,
       viewMat4: GizmoOrbitCameraInfo.getInstance().viewMat4,
       positon: GizmoOrbitCameraInfo.getInstance().worldPos,
     }
@@ -313,6 +317,14 @@ export class SceneRenderer{
       LightInfo.getInstance().addLight(light, worldPos, worldForward);
     }
   }
+  private prepareSkyBox(nodes: NodeState[]){
+    SkyBoxInfo.getInstance().reset();
+    for(const node of nodes){
+      const skyBox = ComponentHelper.FindComponentByType(node.components, "SkyBox");
+      if(!skyBox) continue;
+      SkyBoxInfo.getInstance().addSkyBox(skyBox);
+    }
+  }
   public renderNodes(nodes: NodeState[]){
     // prepare
     this.prepareReset();
@@ -320,6 +332,7 @@ export class SceneRenderer{
     this.prepareRenderNodes(nodes);
     this.prepareBatch();
     this.prepareLights(nodes);
+    this.prepareSkyBox(nodes);
     this.other();
 
     // render
@@ -330,7 +343,7 @@ export class SceneRenderer{
     webGPURenderer.writeLight();
     webGPURenderer.csmShadowPass(this._opaquePass, commandEncoder);
     webGPURenderer.spotShadowPass(this._opaquePass, commandEncoder);
-    webGPURenderer.opaqueTransPass(this._opaquePass, this._transPass, commandEncoder);
+    webGPURenderer.scenePass(this._opaquePass, this._transPass, commandEncoder);
     endRender();
   }
   private other(){

@@ -216,7 +216,7 @@ export function saveSceneAssetBinary(sceneAsset: ShotEngineType.SceneAsset, file
     fs.writeFileSync(filePath, bytes);
 }
 export function saveHdrAssetBinary(hdrAsset: ShotEngineType.HdrAsset, filePath: string){
-    const { enviromentMap, irradianceMap, prefilterMap, brdfLUT } = hdrAsset;
+    const { hdrKtx2, enviromentMapKtx2 } = hdrAsset;
     const builder = new Builder(1024);
     function createHdrImage(hdrImage: ShotEngineType.HdrImage){
         const dataOffset = HdrImage.createDataVector(builder, hdrImage.data);
@@ -242,27 +242,29 @@ export function saveHdrAssetBinary(hdrAsset: ShotEngineType.HdrAsset, filePath: 
         HdrCube.addBack(builder, backHdrImageOffset);
         return HdrCube.endHdrCube(builder);
     }
-    const envMapOffset = createHdrCube(enviromentMap);
-    const irradianceMapOffset = createHdrCube(irradianceMap);
+    const hdrKtx2Offset = HdrAsset.createHdrKtx2Vector(builder, hdrKtx2);
+    const envMapKtx2Offset = HdrAsset.createEnviromentMapKtx2Vector(builder, enviromentMapKtx2);
+    // const irradianceMapOffset = createHdrCube(irradianceMap);
 
-    const mipMapOffsets: Offset[] = [];
-    for(const mipMap of prefilterMap.mipMaps){
-        const mipMapOffset = createHdrCube(mipMap);
-        mipMapOffsets.push(mipMapOffset);
-    }
-    const mipMapsOffset = PrefilterMap.createMipMapsVector(builder, mipMapOffsets);
-    PrefilterMap.startPrefilterMap(builder);
-    PrefilterMap.addMipMapCount(builder, prefilterMap.mipMapCount);
-    PrefilterMap.addMipMaps(builder, mipMapsOffset);
-    const prefilterMapOffset = PrefilterMap.endPrefilterMap(builder);
+    // const mipMapOffsets: Offset[] = [];
+    // for(const mipMap of prefilterMap.mipMaps){
+    //     const mipMapOffset = createHdrCube(mipMap);
+    //     mipMapOffsets.push(mipMapOffset);
+    // }
+    // const mipMapsOffset = PrefilterMap.createMipMapsVector(builder, mipMapOffsets);
+    // PrefilterMap.startPrefilterMap(builder);
+    // PrefilterMap.addMipMapCount(builder, prefilterMap.mipMapCount);
+    // PrefilterMap.addMipMaps(builder, mipMapsOffset);
+    // const prefilterMapOffset = PrefilterMap.endPrefilterMap(builder);
 
-    const brdfLUTOffset = createHdrImage(brdfLUT);
+    // const brdfLUTOffset = createHdrImage(brdfLUT);
 
     HdrAsset.startHdrAsset(builder);
-    HdrAsset.addEnviromentMap(builder, envMapOffset);
-    HdrAsset.addIrradianceMap(builder, irradianceMapOffset);
-    HdrAsset.addPrefilterMap(builder, prefilterMapOffset);
-    HdrAsset.addBrdfLut(builder, brdfLUTOffset);
+    HdrAsset.addHdrKtx2(builder, hdrKtx2Offset);
+    HdrAsset.addEnviromentMapKtx2(builder, envMapKtx2Offset);
+    // HdrAsset.addIrradianceMap(builder, irradianceMapOffset);
+    // HdrAsset.addPrefilterMap(builder, prefilterMapOffset);
+    // HdrAsset.addBrdfLut(builder, brdfLUTOffset);
     const hdrAssetOffset = HdrAsset.endHdrAsset(builder);
     builder.finish(hdrAssetOffset);
 
@@ -526,36 +528,37 @@ export function readHdrAsset(filePath: string){
         return hdrCubeOut;
     }
 
-    const envMap = hdrAsset.enviromentMap();
-    const envMapOut = readHdrCube(envMap);
-    if(!envMapOut) return;
+    // const envMap = hdrAsset.enviromentMap();
+    // const envMapOut = readHdrCube(envMap);
+    // if(!envMapOut) return;
 
-    const irradianceMap = hdrAsset.irradianceMap();
-    const irradianceMapOut = readHdrCube(irradianceMap);
-    if(!irradianceMapOut) return;
+    // const irradianceMap = hdrAsset.irradianceMap();
+    // const irradianceMapOut = readHdrCube(irradianceMap);
+    // if(!irradianceMapOut) return;
 
-    const prefilterMap = hdrAsset.prefilterMap();
-    if(!prefilterMap) return;
-    const mipMapOuts: ShotEngineType.HdrCube[] = [];
-    for(let i = 0; i < prefilterMap.mipMapsLength(); i++){
-        const mipMap = prefilterMap.mipMaps(i);
-        const mipMapOut = readHdrCube(mipMap);
-        if(!mipMapOut) return;
-        mipMapOuts.push(mipMapOut);
-    }
-    const prefilterMapOut: ShotEngineType.HdrAsset["prefilterMap"] = {
-        mipMapCount: prefilterMap.mipMapCount(),
-        mipMaps: mipMapOuts
-    }
+    // const prefilterMap = hdrAsset.prefilterMap();
+    // if(!prefilterMap) return;
+    // const mipMapOuts: ShotEngineType.HdrCube[] = [];
+    // for(let i = 0; i < prefilterMap.mipMapsLength(); i++){
+    //     const mipMap = prefilterMap.mipMaps(i);
+    //     const mipMapOut = readHdrCube(mipMap);
+    //     if(!mipMapOut) return;
+    //     mipMapOuts.push(mipMapOut);
+    // }
+    // const prefilterMapOut: ShotEngineType.HdrAsset["prefilterMap"] = {
+    //     mipMapCount: prefilterMap.mipMapCount(),
+    //     mipMaps: mipMapOuts
+    // }
 
-    const brdfLUTOut = readHdrImage(hdrAsset.brdfLut());
-    if(!brdfLUTOut) return;
+    // const brdfLUTOut = readHdrImage(hdrAsset.brdfLut());
+    // if(!brdfLUTOut) return;
     
     const asset: ShotEngineType.HdrAsset = {
-        enviromentMap: envMapOut,
-        irradianceMap: irradianceMapOut,
-        prefilterMap: prefilterMapOut,
-        brdfLUT: brdfLUTOut
+        hdrKtx2: getUint8Array(hdrAsset.hdrKtx2Array()),
+        enviromentMapKtx2: getUint8Array(hdrAsset.enviromentMapKtx2Array()),
+        // irradianceMap: irradianceMapOut,
+        // prefilterMap: prefilterMapOut,
+        // brdfLUT: brdfLUTOut
     }
 
     return asset;

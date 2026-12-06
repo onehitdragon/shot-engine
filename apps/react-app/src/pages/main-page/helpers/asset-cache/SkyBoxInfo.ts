@@ -12,7 +12,7 @@ export class SkyBoxInfo{
     }
     private constructor(){
     }
-    public setSkyBox(skyBox: SkyBox){
+    public addSkyBox(skyBox: SkyBox){
         this._uniqueSkyBox = skyBox;
     }
     public reset(){

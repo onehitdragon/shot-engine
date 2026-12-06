@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { type JSX } from "react";
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon } from "@heroicons/react/24/solid";
 import { clamp } from "lodash";
-import type { AssetManager, ImageAsset, TextOrString } from "@shot-engine/types";
+import type { AssetManager, TextOrString } from "@shot-engine/types";
 import z from "zod";
 import { KTXTranscoder } from "@shot-engine/ktx-tool/transcoder";
 import { ArrowPathIcon, MinusIcon } from "@heroicons/react/24/outline";
@@ -776,31 +776,29 @@ export function Image(props: { path: string }){
         </div>
     );
 }
-export function RawImage(props: { imageAsset: ImageAsset }){
-    const { imageAsset } = props;
+export function RawImage(props: { ktx2: Uint8Array }){
+    const { ktx2 } = props;
     const ref = useRef<HTMLCanvasElement>(null);
     const [rawImages, setRawImages] = useState<{
         info: { origWidth: number, origHeight: number },
         compressed: Uint8Array
     }[]>([]);
     const [slideIndex, setSlideIndex] = useState(0);
+    const [info, setInfo] = useState<{ origWidth: number, origHeight: number }>();
 
     useEffect(() => {
-        let cancelled = false;
+        let cancel = false;
         const task = async () => {
-            const ktxTranscoder = KTXTranscoder.getInstance();
-            await ktxTranscoder.init();
-            if(cancelled) return;
-            const rawRGBAs = await ktxTranscoder.transcode(imageAsset.ktx2, "rgba");
-            if(cancelled) return;
+            const rawRGBAs = await KTXTranscoder.transcodeAsync({ ktx2, type: "rgba" });
+            if(cancel) return;
             setRawImages(rawRGBAs);
             setSlideIndex(0);
         }
         task();
         return () => {
-            cancelled = true
+            cancel = true;
         };
-    }, [imageAsset]);
+    }, [ktx2]);
 
     useEffect(() => {
         if(rawImages.length === 0) return;
@@ -820,6 +818,8 @@ export function RawImage(props: { imageAsset: ImageAsset }){
             canvas.height,
         );
         ctx.putImageData(imageData, 0, 0);
+
+        setInfo({ origWidth, origHeight });
     }, [rawImages, slideIndex]);
 
     return (
@@ -836,6 +836,12 @@ export function RawImage(props: { imageAsset: ImageAsset }){
                 <span className="">{rawImages.length - 1}</span>
             </div>
             <canvas className="w-40 h-auto" ref={ref}/>
+            {
+                info &&
+                <span className="text-sm">
+                    {info.origWidth}x{info.origHeight}
+                </span>
+            }
         </div>
     );
 }

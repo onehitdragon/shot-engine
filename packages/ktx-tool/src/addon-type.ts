@@ -28,12 +28,20 @@ export interface EncodeLdrImageOptions{
   /** default false */
   debug?: boolean
 }
+export interface EncodeHdrCubeImageOptions extends Omit<EncodeLdrImageOptions, 'normal'>{}
 export interface EncodeLdrImage{
   (
-    imagePath: string | { data: Uint8Array, width: number, height: number },
+    imagePath: string | { width: number, height: number, data: Uint8Array, },
     options?: EncodeLdrImageOptions
   ): Promise<Uint8Array>;
 }
+export interface EncodeHdrCubeImage{
+  (
+    hdrCubeImage: { width: number, height: number, hdrImages: Float32Array[] },
+    options?: EncodeHdrCubeImageOptions
+  ): Promise<Uint8Array>;
+}
 export interface Addon{
-  encodeLdrImage: EncodeLdrImage
+  encodeLdrImage: EncodeLdrImage,
+  encodeHdrCubeImage: EncodeHdrCubeImage
 };

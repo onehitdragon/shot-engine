@@ -27,7 +27,10 @@ export const defaultSceneAsset: AssetProperty.Scene = {
     type: "scene"
 };
 export const defaultHdrAsset: AssetProperty.Hdr = {
-    type: "hdr"
+    type: "hdr",
+    sRGB: true,
+    flipY: false,
+    generateMipmaps: true
 };
 export const defaultSettingAsset: AssetProperty.Setting = {
     type: "setting"

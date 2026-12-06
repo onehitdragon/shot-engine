@@ -1,5 +1,6 @@
 struct Camera{
   vp: mat4x4f,
+  proj: mat4x4f,
   view: mat4x4f,
   position: vec3f
 };

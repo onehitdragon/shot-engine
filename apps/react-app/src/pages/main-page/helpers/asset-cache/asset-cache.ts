@@ -1,26 +1,20 @@
-import type { Asset, AssetManager, AssetType, FontAsset, HdrAsset, ImageAsset, MaterialAsset, MeshAsset } from "@shot-engine/types";
+import type { Asset, AssetManager, AssetType, HdrAsset, MaterialAsset, MeshAsset } from "@shot-engine/types";
 import { WebGPUMesh } from "../resource-manager-helper/WebGPUMesh";
 import { WebglTexture } from "../resource-manager-helper/WebglTexture";
-import { WebglTextureCube } from "../resource-manager-helper/WebglTextureCube";
-import { WebglTextureLUT } from "../resource-manager-helper/WebglTextureLUT";
 import { WebglTextureAtlas } from "../resource-manager-helper/WebglTextureAtlas";
 import { WebGPUMaterial } from "../resource-manager-helper/WebGPUMaterial";
 import { WebGPUSimpleMaterial } from "../resource-manager-helper/WebGPUSimpleMaterial";
+import { WebGPUSkyBoxTextures } from "../resource-manager-helper/WebGPUSkyBoxTextures";
 
 type AssetCacheItem = {
     assetInfo: AssetManager.AssetInfo,
     asset?: Asset,
     gpuResource?: {
         webGpuMeshes?: WebGPUMesh[], // per primitive per webgpumesh
-        webGpuMaterial?: WebGPUMaterial
+        webGpuMaterial?: WebGPUMaterial,
+        webGPUSkyBoxTextures?: WebGPUSkyBoxTextures,
 
         webglTexture?: WebglTexture,
-        hdr?: {
-            enviromentMap?: WebglTextureCube,
-            irradianceMap?: WebglTextureCube,
-            prefilterMap?: WebglTextureCube,
-            brdfLUT?: WebglTextureLUT
-        }
         webglTextureAtlas?: WebglTextureAtlas
     }
 }
@@ -125,7 +119,7 @@ export class AssetCache{
         }
         if(type === "hdr"){
             assetCacheItem.gpuResource = {
-                // hdr: this._createHdr(assetCacheItem)
+                webGPUSkyBoxTextures: await this._createWebGpuSkyBoxTextures(assetCacheItem)
             }
         }
         if(type === "font"){
@@ -154,6 +148,12 @@ export class AssetCache{
             
         }
     }
+    private async _createWebGpuSkyBoxTextures(assetCacheItem: AssetCacheItem){
+        const hdrAsset = assetCacheItem.asset as HdrAsset | undefined;
+        if(!hdrAsset) return;
+        return await WebGPUSkyBoxTextures.Create(hdrAsset);
+    }
+
     private async _createWebglTexture(assetCacheItem: AssetCacheItem){
         // const imageAsset = assetCacheItem.asset as ImageAsset | undefined;
         // if(!imageAsset) return;
@@ -162,69 +162,6 @@ export class AssetCache{
         //     this._gl, imageAsset, JSON.parse(assetInfo.property)
         // );
         // return webglTexture;
-    }
-    private _createHdr(assetCacheItem: AssetCacheItem){
-        // const hdrAsset = assetCacheItem.asset as HdrAsset | undefined;
-        // if(!hdrAsset) return;
-        // const enviromentMap = new WebglTextureCube(
-        //     this._gl,
-        //     [
-        //         {
-        //             level: 0,
-        //             faces: [
-        //                 hdrAsset.enviromentMap.right,
-        //                 hdrAsset.enviromentMap.left,
-        //                 hdrAsset.enviromentMap.top,
-        //                 hdrAsset.enviromentMap.bottom,
-        //                 hdrAsset.enviromentMap.font,
-        //                 hdrAsset.enviromentMap.back,
-        //             ]
-        //         }
-        //     ]
-        // );
-        // const irradianceMap = new WebglTextureCube(
-        //     this._gl,
-        //     [
-        //         {
-        //             level: 0,
-        //             faces: [
-        //                 hdrAsset.irradianceMap.right,
-        //                 hdrAsset.irradianceMap.left,
-        //                 hdrAsset.irradianceMap.top,
-        //                 hdrAsset.irradianceMap.bottom,
-        //                 hdrAsset.irradianceMap.font,
-        //                 hdrAsset.irradianceMap.back,
-        //             ]
-        //         }
-        //     ]
-        // );
-        // const prefilterMap = new WebglTextureCube(
-        //     this._gl,
-        //     hdrAsset.prefilterMap.mipMaps.map((mipMap, i) => {
-        //         return {
-        //             level: i,
-        //             faces: [
-        //                 mipMap.right,
-        //                 mipMap.left,
-        //                 mipMap.top,
-        //                 mipMap.bottom,
-        //                 mipMap.font,
-        //                 mipMap.back,
-        //             ]
-        //         }
-        //     }),
-        //     {
-        //         MIN: this._gl.LINEAR_MIPMAP_LINEAR
-        //     }
-        // );
-        // const brdfLUT = new WebglTextureLUT(this._gl, hdrAsset.brdfLUT);
-
-        // return {
-        //     enviromentMap,
-        //     irradianceMap,
-        //     prefilterMap,
-        //     brdfLUT
-        // };
     }
     private _createWebglTextureAtlas(assetCacheItem: AssetCacheItem){
         // const fontAsset = assetCacheItem.asset as FontAsset | undefined;
@@ -235,12 +172,9 @@ export class AssetCache{
     private _disposeGpuResoure(assetCacheItem?: AssetCacheItem){
         assetCacheItem?.gpuResource?.webGpuMeshes?.forEach(e => e.dispose());
         assetCacheItem?.gpuResource?.webGpuMaterial?.dispose();
+        assetCacheItem?.gpuResource?.webGPUSkyBoxTextures?.dispose();
 
         assetCacheItem?.gpuResource?.webglTexture?.dispose();
-        assetCacheItem?.gpuResource?.hdr?.enviromentMap?.dispose();
-        assetCacheItem?.gpuResource?.hdr?.irradianceMap?.dispose();
-        assetCacheItem?.gpuResource?.hdr?.prefilterMap?.dispose();
-        assetCacheItem?.gpuResource?.hdr?.brdfLUT?.dispose();
         assetCacheItem?.gpuResource?.webglTextureAtlas?.dispose();
     }
     public getAssetCache(uuid: string){
@@ -262,11 +196,12 @@ export class AssetCache{
     public getWebGpuMaterial(uuid: string){
         return this.map.get(uuid)?.gpuResource?.webGpuMaterial;
     }
+    public getWebGpuSkyBoxTextures(uuid: string){
+        return this.map.get(uuid)?.gpuResource?.webGPUSkyBoxTextures;
+    }
+
     public getWebglTexture(uuid: string){
         return this.map.get(uuid)?.gpuResource?.webglTexture;
-    }
-    public getHdr(uuid: string){
-        return this.map.get(uuid)?.gpuResource?.hdr;
     }
     public getWebglTextureAtlas(uuid: string){
         return this.map.get(uuid)?.gpuResource?.webglTextureAtlas;

@@ -274,12 +274,6 @@ export function setupIPC(){
     }
   );
   ipcMain.handle(
-    "assetManager:addBakedHdrAsset",
-    (e, uuid: string, hdrAsset: HdrAsset) => {
-      return asssetManager.query().addBakedHdrAsset(uuid, hdrAsset);
-    }
-  );
-  ipcMain.handle(
     "assetManager:bakeFontAsset",
     (e, uuid: string, fontAssetBakeSetting: FontAssetBakeSetting) => {
       return asssetManager.query().bakeFontAsset(uuid, fontAssetBakeSetting);
