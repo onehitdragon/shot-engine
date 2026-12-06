@@ -5,6 +5,7 @@ import type { AssetProperty, ImageAsset } from "@shot-engine/types";
 import { cloneDeep } from "lodash";
 import { useAppDispatch } from "../../../../global-state/hooks";
 import { inspectAssetThunk } from "../../../../global-state/thunks/inspector-thunks";
+import { emitAssetChanged } from "../../../../global-state/slices/asset-cache-slice";
 
 export function ImageAssetInspector(props: { inspector: ImageAssetInspector }){
     const { assetInfo } = props.inspector;
@@ -56,6 +57,7 @@ function AssetImage(props: { inspector: ImageAssetInspector }){
             if(cancelled) return;
             setSaving(false);
             dispatch(inspectAssetThunk({ assetInfo }));
+            dispatch(emitAssetChanged());
         }
         save();
         return () => {

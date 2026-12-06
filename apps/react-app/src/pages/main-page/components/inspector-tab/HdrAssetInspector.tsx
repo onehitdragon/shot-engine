@@ -5,6 +5,7 @@ import { cloneDeep } from "lodash";
 import { useEffect, useState } from "react";
 import { useAppDispatch } from "../../../../global-state/hooks";
 import { inspectAssetThunk } from "../../../../global-state/thunks/inspector-thunks";
+import { emitAssetChanged } from "../../../../global-state/slices/asset-cache-slice";
 
 export function HdrAssetInspector(props: { inspector: HdrAssetInspector }){
     const { assetInfo } = props.inspector;
@@ -33,6 +34,7 @@ function HdrAsset(props: { inspector: HdrAssetInspector }){
             if(cancelled) return;
             setSaving(false);
             dispatch(inspectAssetThunk({ assetInfo }));
+            dispatch(emitAssetChanged());
         }
         save();
         return () => {

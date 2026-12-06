@@ -75,6 +75,8 @@ export class AssetCache{
                         state = { state: "updated", updatedAssetCache: curAssetCache };
                     }
                     if(curAssetCache.assetInfo.property !== assetInfo.property){
+                        const asset = await window.api.assetManager.getAssetFromUuid(uuid, type);
+                        curAssetCache.asset = asset;
                         curAssetCache.assetInfo = assetInfo;
                         state = { state: "updated", updatedAssetCache: curAssetCache };
                     }
