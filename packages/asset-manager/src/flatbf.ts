@@ -73,9 +73,19 @@ export function saveMeshAssetBinary(meshAsset: ShotEngineType.MeshAsset, filePat
         if(prim.attribute.weight){
             weightOffset = buildPrimitiveAttributeInfo(builder, prim.attribute.weight);
         }
-        const interleaveArrayOffset = PrimitiveAttribute.createInterleaveArrayVector(builder, prim.attribute.interleaveArray);
+        const interleaveArrayOffset = PrimitiveAttribute.createInterleaveArrayVector(
+            builder, prim.attribute.interleaveArray
+        );
+        const uvArrayOffset = PrimitiveAttribute.createUvArrayVector(
+            builder, prim.attribute.uvArray
+        );
+        const skinnedInterleaveArrayOffset = PrimitiveAttribute.createSkinnedInterleaveArrayVector(
+            builder, prim.attribute.skinnedInterleaveArray
+        );
         PrimitiveAttribute.startPrimitiveAttribute(builder);
         PrimitiveAttribute.addInterleaveArray(builder, interleaveArrayOffset);
+        PrimitiveAttribute.addUvArray(builder, uvArrayOffset);
+        PrimitiveAttribute.addSkinnedInterleaveArray(builder, skinnedInterleaveArrayOffset);
         PrimitiveAttribute.addPosition(builder, positonOffset);
         PrimitiveAttribute.addNormal(builder, normalOffset);
         PrimitiveAttribute.addUv(builder, uvOffset);
@@ -384,6 +394,8 @@ export function readMeshAsset(filePath: string){
         asset.primitives.push({
             attribute: {
                 interleaveArray: getUint8Array(attr.interleaveArrayArray()),
+                uvArray: getUint8Array(attr.uvArrayArray()),
+                skinnedInterleaveArray: getUint8Array(attr.skinnedInterleaveArrayArray()),
                 position: readPrimitiveAttributeInfo(attr.position()),
                 normal: readPrimitiveAttributeInfo(attr.normal()),
                 uv: readPrimitiveAttributeInfo(attr.uv()),

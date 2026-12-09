@@ -9,6 +9,8 @@ import { type NodeState } from "../../../../global-state/slices/go-tree-slice";
 import { AssetCache } from "../../helpers/asset-cache/asset-cache";
 import { WebGPURenderer } from "../../helpers/resource-manager-helper/WebGPURenderer";
 import { SkyBoxInfo } from "../../helpers/asset-cache/SkyBoxInfo";
+import { WebGPUSkinnedMesh } from "../../helpers/resource-manager-helper/WebGPUSkinnedMesh";
+import { WebGPUSkinnedMeshCache } from "../../helpers/asset-cache/WebGPUSkinnedMeshCache";
 
 export type RenderCameraData = {
   vpMat4: Mat4,
@@ -23,7 +25,6 @@ export type RenderInstanceData = {
 export type RenderNodeData = {
   node: NodeState,
   rendererComponent: MeshRenderer | SkinnedMeshRenderer,
-  jointMatrices: Float32Array,
   meshAsset: MeshAsset,
   primitive: MeshAsset["primitives"][0],
   materialAsset: MaterialAsset,
@@ -36,6 +37,10 @@ export type RenderNodeData = {
     webGpuMesh: WebGPUMesh,
     webGpuMaterial: WebGPUMaterial
   },
+  skinned?: {
+    skinMatrices: Float32Array,
+    webGpuSkinnedMesh: WebGPUSkinnedMesh,
+  }
   info: {
     meshName: string,
     primitiveIndex: number,
@@ -46,6 +51,7 @@ export type RenderBatchData = {
   primitive: RenderNodeData["primitive"],
   materialAsset: RenderNodeData["materialAsset"],
   gpuResource: RenderNodeData["gpuResource"],
+  skinned?: RenderNodeData["skinned"],
   renderNodeDatas: RenderNodeData[],
   info: RenderNodeData["info"]
 }
@@ -136,27 +142,64 @@ export class SceneRenderer{
       }
 
         // parepe transform data
-      const modelMat4 = NodesInfo.getInstance().nodeInfos.get(node.id)?.worldMatrix;
+      let modelMat4 = NodesInfo.getInstance().nodeInfos.get(node.id)?.worldMatrix;
       if(!modelMat4) continue;
       const normalMat3 = Mat3.NormalFromMat4(new Mat3(), modelMat4);
 
-      // create joint matrices
-      let jointMatrices = new Float32Array();
+      // create joint * invBind matrices
+      let skinMatrices = new Float32Array();
       if(rendererComponent.type === "SkinnedMeshRenderer"){
+        const { invBindPoseMatrices } = meshAsset;
         const { jointRefs } = rendererComponent;
-        jointMatrices = new Float32Array(jointRefs.length * 16);
+        if(jointRefs.length !== invBindPoseMatrices.length / 16){
+          console.log(`${node.name} jointRefs.length !== invBindPoseMatrices.length`);
+          continue;
+        }
+
+        // helper
+        const getInvBindPoseMatrix = (out: Mat4, index: number) => {
+          const offset = index * 16;
+          out.values[0] = invBindPoseMatrices[offset + 0];
+          out.values[1] = invBindPoseMatrices[offset + 1];
+          out.values[2] = invBindPoseMatrices[offset + 2];
+          out.values[3] = invBindPoseMatrices[offset + 3];
+          out.values[4] = invBindPoseMatrices[offset + 4];
+          out.values[5] = invBindPoseMatrices[offset + 5];
+          out.values[6] = invBindPoseMatrices[offset + 6];
+          out.values[7] = invBindPoseMatrices[offset + 7];
+          out.values[8] = invBindPoseMatrices[offset + 8];
+          out.values[9] = invBindPoseMatrices[offset + 9];
+          out.values[10] = invBindPoseMatrices[offset + 10];
+          out.values[11] = invBindPoseMatrices[offset + 11];
+          out.values[12] = invBindPoseMatrices[offset + 12];
+          out.values[13] = invBindPoseMatrices[offset + 13];
+          out.values[14] = invBindPoseMatrices[offset + 14];
+          out.values[15] = invBindPoseMatrices[offset + 15];
+        }
+
+        // create skinMatrices
+        skinMatrices = new Float32Array(jointRefs.length * 16);
         let offset = 0;
-        const jointMat4 = new Mat4();
-        for(const jointRef of jointRefs){
-          if(!jointRef) Mat4.Identity(jointMat4);
+        const skinMat4 = new Mat4();
+        for(let i = 0; i < jointRefs.length; i++){
+          const jointRef = jointRefs[i];
+          if(!jointRef) Mat4.Identity(skinMat4);
           else{
             const worldJoint = NodesInfo.getInstance().nodeInfos.get(jointRef)?.worldMatrix;
-            if(!worldJoint) Mat4.Identity(jointMat4);
-            else Mat4.Copy(jointMat4, worldJoint);
+            if(!worldJoint) Mat4.Identity(skinMat4);
+            else{
+              getInvBindPoseMatrix(skinMat4, i);
+              Mat4.Multiply(skinMat4, worldJoint, skinMat4);
+            }
           }
-          jointMatrices.set(jointMat4.values, offset);
+          skinMatrices.set(skinMat4.values, offset);
           offset += 16;
         }
+
+        // set model + normal matrix to identity
+        modelMat4 = new Mat4();
+        Mat4.Identity(modelMat4);
+        Mat3.Identity(normalMat3);
       }
 
       // get distance to cam
@@ -179,7 +222,12 @@ export class SceneRenderer{
         const renderNodeData: RenderNodeData = {
           node,
           rendererComponent,
-          jointMatrices,
+          skinned: skinMatrices.length > 0 ? {
+            skinMatrices,
+            webGpuSkinnedMesh: WebGPUSkinnedMeshCache.getInstance().createWebGPUSkinnedMesh(
+              meshRef + i, webGpuMesh, node.id, node.name
+            ),
+          } : undefined,
           meshAsset,
           primitive,
           materialAsset,
@@ -246,8 +294,22 @@ export class SceneRenderer{
 
     // batch opaque
     const opaqueBatchMap = new Map<number, RenderBatchData>();
+    const skinnedBatchs: RenderBatchData[] = [];
     for(const renderNodeData of this._opaquePass.nodes){
-      const { primitive, materialAsset, gpuResource, info } = renderNodeData;
+      const { primitive, materialAsset, gpuResource, info, skinned } = renderNodeData;
+      if(skinned){
+        const batch: RenderBatchData = {
+          primitive,
+          materialAsset,
+          gpuResource,
+          renderNodeDatas: [renderNodeData],
+          skinned,
+          info
+        };
+        skinnedBatchs.push(batch);
+        continue;
+      }
+
       const batchId = getBatchId(primitive, materialAsset);
       let batch = opaqueBatchMap.get(batchId);
       if(!batch){
@@ -264,6 +326,15 @@ export class SceneRenderer{
         batch.renderNodeDatas.push(renderNodeData);
       }
     }
+    for(const batch of skinnedBatchs){
+      this._opaquePass.batchs.push(batch);
+      for(const { transforms } of batch.renderNodeDatas){
+        this._renderInstanceDatas.push({
+          modelMat4: transforms.modelMat4,
+          normalMat3: transforms.normalMat3,
+        });
+      }
+    }
     for(const batch of opaqueBatchMap.values()){
       this._opaquePass.batchs.push(batch);
       for(const { transforms } of batch.renderNodeDatas){
@@ -278,7 +349,24 @@ export class SceneRenderer{
     // batch transparent
     let prevBatchId: number | undefined = undefined;
     for(const renderNodeData of this._transPass.nodes){
-      const { primitive, materialAsset, gpuResource, transforms, info } = renderNodeData;
+      const { primitive, materialAsset, gpuResource, transforms, info, skinned } = renderNodeData;
+      if(skinned){
+        this._transPass.batchs.push({
+          primitive,
+          materialAsset,
+          gpuResource,
+          renderNodeDatas: [renderNodeData],
+          skinned,
+          info
+        });
+        prevBatchId = undefined;
+        this._renderInstanceDatas.push({
+          modelMat4: transforms.modelMat4,
+          normalMat3: transforms.normalMat3,
+        });
+        continue;
+      }
+
       const batchId = getBatchId(primitive, materialAsset);
       if(batchId !== prevBatchId){
         this._transPass.batchs.push({
@@ -341,6 +429,7 @@ export class SceneRenderer{
     webGPURenderer.writeCamera(this._renderCameraData);
     webGPURenderer.writeIntances(this._renderInstanceDatas);
     webGPURenderer.writeLight();
+    webGPURenderer.skinnedPass(this._opaquePass, this._transPass, commandEncoder);
     webGPURenderer.csmShadowPass(this._opaquePass, commandEncoder);
     webGPURenderer.spotShadowPass(this._opaquePass, commandEncoder);
     webGPURenderer.scenePass(this._opaquePass, this._transPass, commandEncoder);

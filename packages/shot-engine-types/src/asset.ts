@@ -17,9 +17,12 @@ export type PrimitiveAttributeInfo = {
 export type MeshAsset = {
     primitives: {
         attribute: {
-            // vertex(3) 12 bytes, normal(3) 12 bytes, uv(2) 8 bytes, tangent(4) 16 bytes
-            // joint(4 uint) 4 bytes, weight(4) 16 bytes,
-            interleaveArray: Uint8Array, // raw buffer
+            // raw buffer vertex(3) 12 bytes, normal(3) 12 bytes, tangent(4) 16 bytes
+            interleaveArray: Uint8Array, 
+            // raw buffer uv(2) 8 bytes
+            uvArray: Uint8Array, 
+            // raw buffer joint(4 uint) 4 bytes, weight(4) 16 bytes,
+            skinnedInterleaveArray: Uint8Array,
             position: PrimitiveAttributeInfo,
             normal: PrimitiveAttributeInfo,
             uv: PrimitiveAttributeInfo,

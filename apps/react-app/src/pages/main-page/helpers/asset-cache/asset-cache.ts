@@ -135,7 +135,7 @@ export class AssetCache{
         if(!meshAsset) return;
         const webGpuMeshes: WebGPUMesh[] = [];
         for(const prim of meshAsset.primitives){
-            webGpuMeshes.push(new WebGPUMesh(prim, assetCacheItem.assetInfo.name));
+            webGpuMeshes.push(new WebGPUMesh(meshAsset, prim, assetCacheItem.assetInfo.name));
         }
         return webGpuMeshes;
     }

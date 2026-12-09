@@ -21,16 +21,23 @@ export class WebGPUSceneRenderPipeline{
   constructor(){
     this._renderPipelineCache = new Map();
   }
-  private vertexBufferLayout(): GPUVertexBufferLayout{
-    return {
-      arrayStride: 48,
-      attributes: [
-        { shaderLocation: 0, offset: 0, format: "float32x3" }, // position
-        { shaderLocation: 1, offset: 12, format: "float32x3" }, // normal
-        { shaderLocation: 2, offset: 24, format: "float32x2" }, // uv
-        { shaderLocation: 3, offset: 32, format: "float32x4" }, // tangent
-      ]
-    };
+  private vertexBufferLayouts(): GPUVertexBufferLayout[]{
+    return [
+      {
+        arrayStride: 40,
+        attributes: [
+          { shaderLocation: 0, offset: 0, format: "float32x3" }, // position
+          { shaderLocation: 1, offset: 12, format: "float32x3" }, // normal
+          { shaderLocation: 2, offset: 24, format: "float32x4" }, // tangent
+        ]
+      },
+      {
+        arrayStride: 8,
+        attributes: [
+          { shaderLocation: 3, offset: 0, format: "float32x2" }, // uv
+        ]
+      }
+    ];
   }
   private blendState(): GPUBlendState{
     return {
@@ -66,7 +73,7 @@ export class WebGPUSceneRenderPipeline{
       layout: pipelineLayout,
       vertex: {
         module: shaderModule,
-        buffers: [this.vertexBufferLayout()]
+        buffers: this.vertexBufferLayouts()
       },
       fragment: {
         module: shaderModule,

@@ -95,7 +95,7 @@ export class WebGPUSpotLight{
         module: device.createShaderModule({ code: shadowMapWGSL, label: "spot-shadow-map-shader" }),
         buffers: [
           {
-            arrayStride: 48,
+            arrayStride: 40,
             attributes: [
               { shaderLocation: 0, offset: 0, format: "float32x3" }, // position
             ]

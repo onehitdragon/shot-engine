@@ -158,9 +158,9 @@ export function rayPick(
     const localRay = Ray.TransformSpace(viewRay, modelMat4);
 
     for(const { indices, indexType, aabb, attribute } of meshAsset.primitives){
-      const { position, normal, uv, tangent, joint, weight } = attribute;
+      const { position, normal, tangent } = attribute;
       const indicesTyped = MeshAssetHelper.getIndicesTypedArray(indices, indexType);
-      const itemSizeInByte = position.itemSize + normal.itemSize + uv.itemSize + tangent.itemSize + joint.itemSize + weight.itemSize;
+      const itemSizeInByte = position.itemSize + normal.itemSize + tangent.itemSize;
       const interleaveView = new DataView(attribute.interleaveArray.buffer);
       const littleEndian = true;
       if(!localRay.aabbIntersect(aabb)){

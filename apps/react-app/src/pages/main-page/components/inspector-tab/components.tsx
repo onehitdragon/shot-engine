@@ -446,6 +446,34 @@ export function MaterialSelection(props: {
         />
     );
 }
+export function GameObjectSelection(props: {
+    label: string,
+    idRef?: string,
+    onChange: (idRef?: string) => void,
+}){
+    const { label, idRef, onChange } = props;
+    const nodes = useAppSelector(state => selectNodes(state));
+
+    return (
+        <Selection
+            label={label}
+            options={[
+                { label: "None", value: "" },
+                ...nodes.map(e => {
+                    return {
+                        label: e.name,
+                        value: e.id,
+                        
+                    }
+                })
+            ]}
+            value={idRef || ""}
+            onChange={(value) => {
+                onChange(value || undefined);
+            }}
+        />
+    );
+}
 export function TextOrStringSelection(props: {
     label: string,
     textOrString: TextOrString,

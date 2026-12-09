@@ -164,14 +164,6 @@ function SkinnedMeshRenderer(props: { skinnedMeshRenderer: SkinnedMeshRenderer }
                     skinnedMeshRendererClone.jointRefs[index] = value;
                     update();
                 }}
-                onItemAdd={() => {
-                    skinnedMeshRendererClone.jointRefs.push(undefined);
-                    update();
-                }}
-                onItemDelete={(index) => {
-                    skinnedMeshRendererClone.jointRefs.splice(index, 1);
-                    update();
-                }}
             />
         </div>
     );

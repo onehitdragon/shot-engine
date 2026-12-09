@@ -221,26 +221,28 @@ export async function readGLBFile(filePath: string){
             const uvs = getAttribute(primitive, "TEXCOORD_0", "float32x2"); // vec2
             const tangents = getAttribute(primitive, "TANGENT", "float32x4"); // vec4
             let attribute: ShotEngineType.MeshAsset["primitives"][0]["attribute"];
+            const interleaveArray = createInterleaveArr(positions, normals, tangents);
             if(!skin){
-                const interleaveArray = createInterleaveArr(positions, normals, uvs, tangents);
                 attribute = {
                     interleaveArray,
+                    uvArray: uvs.buffer,
+                    skinnedInterleaveArray: new Uint8Array(),
                     position: positions,
                     normal: normals,
                     uv: uvs,
                     tangent: tangents,
-                    joint: { type: "uint16x4", itemSize: 0, count: 0 },
+                    joint: { type: "uint32x4", itemSize: 0, count: 0 },
                     weight: { type: "float32x4", itemSize: 0, count: 0 },
                 }
             }
             else{
-                const joints = getAttribute(primitive, "JOINTS_0", "uint16x4"); // vec4
+                const joints = getAttribute(primitive, "JOINTS_0", "uint32x4"); // vec4
                 const weights = getAttribute(primitive, "WEIGHTS_0", "float32x4"); // vec4
-                const interleaveArray = createSkinInterleaveArr(
-                    positions, normals, uvs, tangents, joints, weights
-                );
+                const skinnedInterleaveArray = createSkinInterleaveArr(positions, joints, weights);
                 attribute = {
                     interleaveArray,
+                    uvArray: uvs.buffer,
+                    skinnedInterleaveArray,
                     position: positions,
                     normal: normals,
                     uv: uvs,
@@ -338,7 +340,7 @@ export async function readGLBFile(filePath: string){
             meshRef: tryCreateGLBMeshAsset(mesh, skin),
             materialRefs: await materialRefsFromMesh(mesh),
             jointRefs: skin.listJoints().map(j => j.getExtras()["id"] as string),
-        }
+        };
         return skinnedMeshRendererComponent;
     }
     const createGameObject = async (node: Node) => {
@@ -430,7 +432,7 @@ function getIndices(primitive: Primitive){
 }
 function getAttribute(
     primitive: Primitive, name: string,
-    type: "float32x3" | "float32x2" | "float32x4" | "uint16x4"
+    type: "float32x3" | "float32x2" | "float32x4" | "uint32x4"
 ){
     const accessor = primitive.getAttribute(name);
     if(!accessor) throw `bad glb: missing attribute ${name}`;
@@ -442,7 +444,7 @@ function getAttribute(
     if(normalized) throw "cant normalized, require call dequantize";
     const componentType = accessor.getComponentType();
     let itemSize = accessor.getElementSize() * accessor.getComponentSize();
-    let resolvedType: "float32x3" | "float32x2" | "float32x4" | "uint16x4";
+    let resolvedType: "float32x3" | "float32x2" | "float32x4" | "uint32x4";
     if(type === "float32x3"){
         if(componentType !== 5126 || itemSize !== 12) throw `bad glb: attribute type mismatch ${type}`;
         resolvedType = "float32x3";
@@ -455,16 +457,21 @@ function getAttribute(
         if(componentType !== 5126 || itemSize !== 16) throw `bad glb: attribute type mismatch ${type}`;
         resolvedType = "float32x4";
     }
-    else if(type === "uint16x4"){
+    else if(type === "uint32x4"){
         if(componentType === 5121 && itemSize === 4){
-            const newArray = new Uint16Array(array.length);
+            const newArray = new Uint32Array(array.length);
             newArray.set(array);
             array = newArray;
-            itemSize = 8;
+            itemSize = 16;
         }
-        else if(componentType === 5123 && itemSize === 8){}
+        else if(componentType === 5123 && itemSize === 8){
+            const newArray = new Uint32Array(array.length);
+            newArray.set(array);
+            array = newArray;
+            itemSize = 16;
+        }
         else throw `bad glb: attribute type mismatch ${type}`;
-        resolvedType = "uint16x4";
+        resolvedType = "uint32x4";
     }
     else throw `bad glb: attribute type mismatch ${type}`;
 
@@ -481,20 +488,16 @@ function getAttribute(
 function createInterleaveArr(
     positions: ReturnType<typeof getAttribute>,
     normals: ReturnType<typeof getAttribute>,
-    uvs: ReturnType<typeof getAttribute>,
     tangents: ReturnType<typeof getAttribute>,
 ){
     const vertexCount = positions.buffer.byteLength / positions.itemSize;
     const normalCount = normals.buffer.byteLength / normals.itemSize;
-    const uvCount = uvs.buffer.byteLength / uvs.itemSize;
     const tangentCount = tangents.buffer.byteLength / tangents.itemSize;
     if(normalCount !== vertexCount) throw "normal count mismatch";
-    if(uvCount !== vertexCount) throw "uv count mismatch";
     if(tangentCount !== vertexCount) throw "tangent count mismatch";
 
     const buffer = new ArrayBuffer(
-        positions.buffer.byteLength + normals.buffer.byteLength + 
-        uvs.buffer.byteLength + tangents.buffer.byteLength
+        positions.buffer.byteLength + normals.buffer.byteLength + tangents.buffer.byteLength
     );
     const interleaveBuffer = new Uint8Array(buffer);
     let itemOffset = 0;
@@ -507,69 +510,39 @@ function createInterleaveArr(
         itemOffset += positions.itemSize;
         interleaveBuffer.set(normals.buffer.subarray(normalOffset, normalOffset + normals.itemSize), itemOffset);
         itemOffset += normals.itemSize;
-        interleaveBuffer.set(uvs.buffer.subarray(uvOffset, uvOffset + uvs.itemSize), itemOffset);
-        itemOffset += uvs.itemSize;
         interleaveBuffer.set(tangents.buffer.subarray(tangentOffset, tangentOffset + tangents.itemSize), itemOffset);
         itemOffset += tangents.itemSize;
 
         posOffset += positions.itemSize;
         normalOffset += normals.itemSize;
-        uvOffset += uvs.itemSize;
         tangentOffset += tangents.itemSize;
     }
     return interleaveBuffer;
 }
 function createSkinInterleaveArr(
     positions: ReturnType<typeof getAttribute>,
-    normals: ReturnType<typeof getAttribute>,
-    uvs: ReturnType<typeof getAttribute>,
-    tangents: ReturnType<typeof getAttribute>,
     joints: ReturnType<typeof getAttribute>,
     weights: ReturnType<typeof getAttribute>,
 ){
     const vertexCount = positions.buffer.byteLength / positions.itemSize;
-    const normalCount = normals.buffer.byteLength / normals.itemSize;
-    const uvCount = uvs.buffer.byteLength / uvs.itemSize;
-    const tangentCount = tangents.buffer.byteLength / tangents.itemSize;
     const jointCount = joints.buffer.byteLength / joints.itemSize;
     const weightCount = weights.buffer.byteLength / weights.itemSize;
-    if(normalCount !== vertexCount) throw "normal count mismatch";
-    if(uvCount !== vertexCount) throw "uv count mismatch";
-    if(tangentCount !== vertexCount) throw "tangent count mismatch";
     if(jointCount !== vertexCount) throw "joint count mismatch";
     if(weightCount !== vertexCount) throw "weight count mismatch";
 
     const buffer = new ArrayBuffer(
-        positions.buffer.byteLength + normals.buffer.byteLength + 
-        uvs.buffer.byteLength + tangents.buffer.byteLength +
         joints.buffer.byteLength + weights.buffer.byteLength
     );
     const interleaveBuffer = new Uint8Array(buffer);
     let itemOffset = 0;
-    let posOffset = 0;
-    let normalOffset = 0;
-    let uvOffset = 0;
-    let tangentOffset = 0;
     let jointOffset = 0;
     let weightOffset = 0;
     for(let i = 0; i < vertexCount; i++){
-        interleaveBuffer.set(positions.buffer.subarray(posOffset, posOffset + positions.itemSize), itemOffset);
-        itemOffset += positions.itemSize;
-        interleaveBuffer.set(normals.buffer.subarray(normalOffset, normalOffset + normals.itemSize), itemOffset);
-        itemOffset += normals.itemSize;
-        interleaveBuffer.set(uvs.buffer.subarray(uvOffset, uvOffset + uvs.itemSize), itemOffset);
-        itemOffset += uvs.itemSize;
-        interleaveBuffer.set(tangents.buffer.subarray(tangentOffset, tangentOffset + tangents.itemSize), itemOffset);
-        itemOffset += tangents.itemSize;
         interleaveBuffer.set(joints.buffer.subarray(jointOffset, jointOffset + joints.itemSize), itemOffset);
         itemOffset += joints.itemSize;
         interleaveBuffer.set(weights.buffer.subarray(weightOffset, weightOffset + weights.itemSize), itemOffset);
         itemOffset += weights.itemSize;
 
-        posOffset += positions.itemSize;
-        normalOffset += normals.itemSize;
-        uvOffset += uvs.itemSize;
-        tangentOffset += tangents.itemSize;
         jointOffset += joints.itemSize;
         weightOffset += weights.itemSize;
     }

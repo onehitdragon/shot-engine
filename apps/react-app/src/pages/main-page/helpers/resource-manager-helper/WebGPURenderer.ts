@@ -9,6 +9,7 @@ import { WebGPUSpotLight } from "./WebGPUSpotLight";
 import { SkyBoxInfo } from "../asset-cache/SkyBoxInfo";
 import { WebGPUSkybox } from "./WebGPUSkybox";
 import { AssetCache } from "../asset-cache/asset-cache";
+import { WebGPUSkinnedMesh } from "./WebGPUSkinnedMesh";
 
 export class WebGPURenderer{
   private static _instance: WebGPURenderer;
@@ -138,6 +139,40 @@ export class WebGPURenderer{
   public writeLight(){
     this._sceneFrameData.writeLight();
   }
+  public skinnedPass(
+    opaqueRenderPassData: RenderPassData,
+    transRenderPassData: RenderPassData,
+    commandEncoder: GPUCommandEncoder
+  ){
+    const computePass = commandEncoder.beginComputePass({
+      label: "skinned-compute-pass"
+    });
+    computePass.setPipeline(WebGPUSkinnedMesh.computePipeline);
+
+    // helpers
+    const batchLooper = (renderPassData: RenderPassData) => {
+      const { batchs } = renderPassData;
+      const vertexCountArray = new Uint32Array(1);
+      for(const batch of batchs){
+        const { renderNodeDatas } = batch;
+        for(const renderNodeData of renderNodeDatas){
+          const { skinned, primitive } = renderNodeData;
+          if(!skinned) continue;
+          const { skinMatrices, webGpuSkinnedMesh } = skinned;
+          const vertexCount = primitive.attribute.position.count;
+          vertexCountArray[0] = vertexCount;
+          webGpuSkinnedMesh.writeSkinMatrices(skinMatrices);
+          computePass.setBindGroup(0, webGpuSkinnedMesh.bindGroup);
+          computePass.setImmediates(0, vertexCountArray);
+          computePass.dispatchWorkgroups(Math.ceil(vertexCount / 64));
+        }
+      }
+    }
+    batchLooper(opaqueRenderPassData);
+    batchLooper(transRenderPassData);
+
+    computePass.end();
+  }
   public csmShadowPass(
     opaqueRenderPassData: RenderPassData,
     commandEncoder: GPUCommandEncoder
@@ -172,9 +207,13 @@ export class WebGPURenderer{
       const { batchs } = opaqueRenderPassData;
       let firstInstance = 0;
       for(const batch of batchs){
-        const { gpuResource, primitive, renderNodeDatas } = batch;
+        const { gpuResource, primitive, renderNodeDatas, skinned } = batch;
         const { webGpuMesh } = gpuResource;
-        renderPass.setVertexBuffer(0, webGpuMesh.meshBuffers.vertexBuffer);
+        if(!skinned) renderPass.setVertexBuffer(0, webGpuMesh.meshBuffers.vertexBuffer);
+        else{
+          const { webGpuSkinnedMesh } = skinned;
+          renderPass.setVertexBuffer(0, webGpuSkinnedMesh.vertexOutBuffer);
+        }
         renderPass.setIndexBuffer(webGpuMesh.meshBuffers.indexBuffer, primitive.indexType);
         renderPass.drawIndexed(primitive.indexCount, renderNodeDatas.length, 0, 0, firstInstance);
         firstInstance += renderNodeDatas.length;
@@ -214,9 +253,13 @@ export class WebGPURenderer{
       const { batchs } = opaqueRenderPassData;
       let firstInstance = 0;
       for(const batch of batchs){
-        const { gpuResource, primitive, renderNodeDatas } = batch;
+        const { gpuResource, primitive, renderNodeDatas, skinned } = batch;
         const { webGpuMesh } = gpuResource;
-        renderPass.setVertexBuffer(0, webGpuMesh.meshBuffers.vertexBuffer);
+        if(!skinned) renderPass.setVertexBuffer(0, webGpuMesh.meshBuffers.vertexBuffer);
+        else{
+          const { webGpuSkinnedMesh } = skinned;
+          renderPass.setVertexBuffer(0, webGpuSkinnedMesh.vertexOutBuffer);
+        }
         renderPass.setIndexBuffer(webGpuMesh.meshBuffers.indexBuffer, primitive.indexType);
         renderPass.drawIndexed(primitive.indexCount, renderNodeDatas.length, 0, 0, firstInstance);
         firstInstance += renderNodeDatas.length;
@@ -258,12 +301,17 @@ export class WebGPURenderer{
     const batchLooper = (renderPassData: RenderPassData) => {
       const { batchs } = renderPassData;
       for(const batch of batchs){
-        const { gpuResource, primitive, renderNodeDatas } = batch;
+        const { gpuResource, primitive, renderNodeDatas, skinned } = batch;
         const { webGpuMesh, webGpuMaterial } = gpuResource;
         const renderPipeline = this._sceneRenderPipeline.getRenderPipeline(batch);
         renderPass.setPipeline(renderPipeline);
         renderPass.setBindGroup(1, webGpuMaterial.bindGroup);
-        renderPass.setVertexBuffer(0, webGpuMesh.meshBuffers.vertexBuffer);
+        if(!skinned) renderPass.setVertexBuffer(0, webGpuMesh.meshBuffers.vertexBuffer);
+        else{
+          const { webGpuSkinnedMesh } = skinned;
+          renderPass.setVertexBuffer(0, webGpuSkinnedMesh.vertexOutBuffer);
+        }
+        renderPass.setVertexBuffer(1, webGpuMesh.meshBuffers.uvVertexBuffer);
         renderPass.setIndexBuffer(webGpuMesh.meshBuffers.indexBuffer, primitive.indexType);
         renderPass.drawIndexed(primitive.indexCount, renderNodeDatas.length, 0, 0, firstInstance);
         firstInstance += renderNodeDatas.length;

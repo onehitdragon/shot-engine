@@ -9,6 +9,7 @@ import { WebGPURenderer } from "../../helpers/resource-manager-helper/WebGPURend
 import { updateAspect } from "../../../../global-state/slices/gizmo-orbit-camera-slice";
 import { getSceneCanvas } from "../../helpers/resource-manager-helper/CanvasHelper";
 import { GlobalSceneNodeRenderer, SceneRenderer } from "./SceneRenderer";
+import { WebGPUSkinnedMeshCache } from "../../helpers/asset-cache/WebGPUSkinnedMeshCache";
 
 export function SceneWindow(){
     const nodes = useAppSelector(state => selectNodes(state));
@@ -66,10 +67,7 @@ export function SceneWindow(){
         const renderer = SceneRenderer.getInstance();
         renderer.renderNodes(nodes);
 
-        // webglRenderer.renderSkyBox(
-        //     GizmoOrbitCameraInfo.getInstance().viewMat4,
-        //     GizmoOrbitCameraInfo.getInstance().clipMat4,
-        // );
+        WebGPUSkinnedMeshCache.getInstance().deleteUnused();
 
         // webglRenderer.renderGrid();
 
