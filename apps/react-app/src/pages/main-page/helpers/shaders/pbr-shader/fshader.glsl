@@ -143,10 +143,6 @@ float directionalShadow(int i, vec3 N, vec3 L){
     return shadow;
 }
 
-vec2 getRoughnessAndMetalness(){
-    // g roughness b metallic in gltf
-    return texture(u_metallicRoughnessMap, v_TextCoord).gb * vec2(u_roughnessFactor, u_metallicFactor);
-}
 vec3 getWorldNormal(){
     vec3 normal = texture(u_normalMap, v_TextCoord).rgb;
     normal = normal * 2.0 - 1.0;
@@ -154,6 +150,10 @@ vec3 getWorldNormal(){
     normal.z = sqrt(max(1.0 - dot(normal.xy, normal.xy), 0.0));
     normal = normalize(v_WorldTBN * normal);
     return normal;
+}
+vec2 getRoughnessAndMetalness(){
+    // g roughness b metallic in gltf
+    return texture(u_metallicRoughnessMap, v_TextCoord).gb * vec2(u_roughnessFactor, u_metallicFactor);
 }
 vec3 getEmissive(){
     return texture(u_emissiveMap, v_TextCoord).rgb * u_emissiveFactor;

@@ -42,6 +42,10 @@ export abstract class WebGPUMaterial{
     if(!this._bindGroup){
       this._bindGroup = this.createBindGroup(this.bindGroupLayout);
     }
+    else if(this.needRecreateBindGroup()){
+      this._bindGroup = this.createBindGroup(this.bindGroupLayout);
+      console.log("recreate BindGroup");
+    }
     return this._bindGroup;
   }
   constructor(id: number){
@@ -49,6 +53,7 @@ export abstract class WebGPUMaterial{
   };
   protected abstract createShaderModule(): GPUShaderModule;
   protected abstract createBindGroupLayout(): GPUBindGroupLayout;
+  protected abstract needRecreateBindGroup(): boolean;
   protected abstract createBindGroup(layout: GPUBindGroupLayout): GPUBindGroup;
   public abstract dispose(): void;
 }

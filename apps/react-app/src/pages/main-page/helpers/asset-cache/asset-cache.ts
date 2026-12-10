@@ -1,10 +1,11 @@
-import type { Asset, AssetManager, AssetType, HdrAsset, MaterialAsset, MeshAsset } from "@shot-engine/types";
+import type { Asset, AssetManager, AssetType, HdrAsset, ImageAsset, MaterialAsset, MeshAsset } from "@shot-engine/types";
 import { WebGPUMesh } from "../resource-manager-helper/WebGPUMesh";
-import { WebglTexture } from "../resource-manager-helper/WebglTexture";
 import { WebglTextureAtlas } from "../resource-manager-helper/WebglTextureAtlas";
 import { WebGPUMaterial } from "../resource-manager-helper/WebGPUMaterial";
 import { WebGPUSimpleMaterial } from "../resource-manager-helper/WebGPUSimpleMaterial";
 import { WebGPUSkyBoxTextures } from "../resource-manager-helper/WebGPUSkyBoxTextures";
+import { WebGPUTexture } from "../resource-manager-helper/WebGPUTexture";
+import { WebGPUPbrMaterial } from "../resource-manager-helper/WebGPUPbrMaterial";
 
 type AssetCacheItem = {
     assetInfo: AssetManager.AssetInfo,
@@ -12,9 +13,9 @@ type AssetCacheItem = {
     gpuResource?: {
         webGpuMeshes?: WebGPUMesh[], // per primitive per webgpumesh
         webGpuMaterial?: WebGPUMaterial,
+        webGpuTexture?: WebGPUTexture,
         webGPUSkyBoxTextures?: WebGPUSkyBoxTextures,
 
-        webglTexture?: WebglTexture,
         webglTextureAtlas?: WebglTextureAtlas
     }
 }
@@ -116,7 +117,7 @@ export class AssetCache{
         }
         if(type === "image"){
             assetCacheItem.gpuResource = {
-                // webglTexture: await this._createWebglTexture(assetCacheItem)
+                webGpuTexture: await this._createWebGpuTexture(assetCacheItem)
             }
         }
         if(type === "hdr"){
@@ -147,24 +148,24 @@ export class AssetCache{
             return new WebGPUSimpleMaterial(materialAsset);
         }
         else if(matType === "pbr"){
-            
+            return new WebGPUPbrMaterial(materialAsset);
         }
     }
+    private async _createWebGpuTexture(assetCacheItem: AssetCacheItem){
+        const imageAsset = assetCacheItem.asset as ImageAsset | undefined;
+        if(!imageAsset) return;
+        const assetInfo = assetCacheItem.assetInfo;
+        const webGpuTexture = await WebGPUTexture.Create(
+            imageAsset, JSON.parse(assetInfo.property)
+        );
+        return webGpuTexture;
+    }
     private async _createWebGpuSkyBoxTextures(assetCacheItem: AssetCacheItem){
-        const hdrAsset = assetCacheItem.asset as HdrAsset | undefined;
+        const hdrAsset = assetCacheItem.asset as HdrAsset;
         if(!hdrAsset) return;
         return await WebGPUSkyBoxTextures.Create(hdrAsset);
     }
-
-    private async _createWebglTexture(assetCacheItem: AssetCacheItem){
-        // const imageAsset = assetCacheItem.asset as ImageAsset | undefined;
-        // if(!imageAsset) return;
-        // const assetInfo = assetCacheItem.assetInfo;
-        // const webglTexture = await WebglTexture.Create(
-        //     this._gl, imageAsset, JSON.parse(assetInfo.property)
-        // );
-        // return webglTexture;
-    }
+    
     private _createWebglTextureAtlas(assetCacheItem: AssetCacheItem){
         // const fontAsset = assetCacheItem.asset as FontAsset | undefined;
         // if(!fontAsset) return;
@@ -174,37 +175,44 @@ export class AssetCache{
     private _disposeGpuResoure(assetCacheItem?: AssetCacheItem){
         assetCacheItem?.gpuResource?.webGpuMeshes?.forEach(e => e.dispose());
         assetCacheItem?.gpuResource?.webGpuMaterial?.dispose();
+        assetCacheItem?.gpuResource?.webGpuTexture?.dispose();
         assetCacheItem?.gpuResource?.webGPUSkyBoxTextures?.dispose();
 
-        assetCacheItem?.gpuResource?.webglTexture?.dispose();
         assetCacheItem?.gpuResource?.webglTextureAtlas?.dispose();
     }
-    public getAssetCache(uuid: string){
+    public getAssetCache(uuid?: string){
+        if(!uuid) return;
         return this.map.get(uuid);
     }
-    public getMeshAssetCache(uuid: string){
+    public getMeshAssetCache(uuid?: string){
+        if(!uuid) return;
         const asset = this.map.get(uuid)?.asset;
         if(!asset) return;
         return asset as MeshAsset;
     }
-    public getMaterialAssetCache(uuid: string){
+    public getMaterialAssetCache(uuid?: string){
+        if(!uuid) return;
         const asset = this.map.get(uuid)?.asset;
         if(!asset) return;
         return asset as MaterialAsset;
     }
-    public getWebGpuMeshes(uuid: string){
+    public getWebGpuMeshes(uuid?: string){
+        if(!uuid) return;
         return this.map.get(uuid)?.gpuResource?.webGpuMeshes;
     }
-    public getWebGpuMaterial(uuid: string){
+    public getWebGpuMaterial(uuid?: string){
+        if(!uuid) return;
         return this.map.get(uuid)?.gpuResource?.webGpuMaterial;
     }
-    public getWebGpuSkyBoxTextures(uuid: string){
+    public getWebGpuTexture(uuid?: string){
+        if(!uuid) return;
+        return this.map.get(uuid)?.gpuResource?.webGpuTexture;
+    }
+    public getWebGpuSkyBoxTextures(uuid?: string){
+        if(!uuid) return;
         return this.map.get(uuid)?.gpuResource?.webGPUSkyBoxTextures;
     }
-
-    public getWebglTexture(uuid: string){
-        return this.map.get(uuid)?.gpuResource?.webglTexture;
-    }
+    
     public getWebglTextureAtlas(uuid: string){
         return this.map.get(uuid)?.gpuResource?.webglTextureAtlas;
     }

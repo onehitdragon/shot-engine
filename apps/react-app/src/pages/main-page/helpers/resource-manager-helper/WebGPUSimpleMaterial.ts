@@ -44,6 +44,9 @@ export class WebGPUSimpleMaterial extends WebGPUMaterial{
       ]
     });
   }
+  protected needRecreateBindGroup(): boolean {
+    return false;
+  }
   protected createBindGroup(layout: GPUBindGroupLayout): GPUBindGroup {
     const device = WebGPUHelper.getInstance().device;
     return device.createBindGroup({

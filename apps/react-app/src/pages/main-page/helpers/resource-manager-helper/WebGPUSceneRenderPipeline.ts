@@ -4,7 +4,7 @@ import { WebGPURenderer } from "./WebGPURenderer";
 
 export const MaterialToNum = {
   simple: 0,
-  // pbr: 1,
+  pbr: 1,
 }
 const TransparentToNum = {
   opaque: 0,
